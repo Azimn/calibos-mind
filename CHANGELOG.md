@@ -11,6 +11,51 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-11-28 — Mutation assessment: prediction-error trace KEEP; articles review, Domain 35 Rupture Absorption
+
+Assessment (articles review, rotation domain 35): the prediction-error
+trace mutation shipped 2026-11-14, assess_after 2026-11-28. Verdict
+KEEP. Evidence: 58 prediction-carrying owned events since ship, 0
+suprathreshold traces, rate 0.0% — within the calibrated expectation
+(mixed-stream rate <=0.17% at sigma=0.1 predicts ~0.1 traces in 58
+events). No revert signal fired: no trace for an unknown-key event, no
+trace for an explicit-expected_valence event, no sub-threshold trace,
+rate far under the 5% tripwire. The counter is live, not frozen:
+prediction_errors.json was written 2026-11-28 07:29 CST and the event
+count accumulates across waking ticks. 37/37 prediction tests green;
+live `mind predictions` report confirms 58 events / 0 traces / 0.0%.
+Caveat recorded: the instrument has never fired in vivo, so it remains
+unproven-live, a tripwire rather than a demonstrated detector. That is
+the calibrated expectation, not a revert trigger; a future day with a
+genuine suprathreshold error is the test that will prove it.
+
+Domain 35 verdict: UNSUPPORTED, unchanged from the V4 deep analysis
+2026-11-23. V4's success condition (registering the break: flagging an
+uncertain assumption, asking whether the message was meant for the
+agent, acknowledging the topic has broken) was never observed: zero
+addressee-check / confusion / break-acknowledgement markers in 2,495
+records, zero in the 144 records since tick 1284. The Nov 5 garage/wolf
+incident still leaves zero trace in the store (the garage hit is a
+Photopia beach record, the wolf hit a Pinocchio reading record, Allen
+wrench 0, rupture 0; the single "topic changed" hit is a dream-pairing
+analysis note about the jazz-kissa control, not a rupture registration).
+Code: zero hits for rupture/addressee/common-ground/misdirected across
+calibos_mind/; queue --from registers a source label at queue time only
+and never tests whether a message belongs to the open thread. The
+controlled-discontinuity probe (misdirected message vs deliberate topic
+change) remains unrun; Jay's decision on whether to run it is still open
+(deep-analysis open question 2). No mutation: the locus of the Nov 5
+failure is the answering layer (frontier model in the main chat), not the
+mind's wrapper code, and a topic-discontinuity detector would manufacture
+the appearance of registering breaks, the same theatre Article 30
+rejects. The gap is experimental (a probe needing Jay's routing
+decision) plus an architectural absence (no interlocutor model or
+common-ground tracking), not a missing small mechanism.
+
+Drift at the pass: R 0.997 (flat vs Nov 27, non-decreasing), trigger KL
+0.0531 nats, tick 1349, 2,495 records. Next domain 1 Self and
+introspection (rotation wraps).
+
 ## 2026-11-25 — Access report (`mind access`) (Domain 32)
 
 Spec: `research/specs/2026-11-25-access-report.md`. The Article 32

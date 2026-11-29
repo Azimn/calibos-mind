@@ -93,6 +93,12 @@ authored-dormancy.json
 # no-op write discipline live in calibos_mind/provenance.py, which IS
 # tracked; only the per-thought traces stay private.
 provenance.json
+# Social anchors (2026-11-28): per-person ledger (identity, contact
+# history, private note) with Dunbar-style layers and an attribution
+# check. Private social state, local-only like salience.json — the
+# layer rules and check live in calibos_mind/social_anchors.py, which
+# IS tracked; only the per-person ledger stays private.
+social_anchors.json
 
 # Carrying-list ablation (2026-10-05): fixed assignment salt and append-only
 # arm log. Private experiment runtime state, local-only like provenance.json

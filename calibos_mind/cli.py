@@ -33,6 +33,7 @@ indefinitely. Quick reference:
     mind review [n]                    recent private thoughts
     mind drift [--window N]            persona-drift signals (grown salience share, trigger KL)
     mind relationships                   contact gap per relationship, staleness flag past 500 ticks (read-only)
+    mind social-anchors                  per-person ledger: Dunbar layer, contact gap, staleness, same-name collisions (read-only)
     mind goals                           goal-structure signals: open commitments/expectations, tension span, newly-formed goals
     mind followthrough                   realization follow-through: whether recorded realizations are followed by conduct change (read-only)
     mind stakes                          loss ledger: documented losses and current at-risk stakes (read-only)
@@ -71,6 +72,7 @@ COUNTERFACTUAL = BASE / "counterfactuals.json"
 HABITS = BASE / "habits-formed.json"
 DORMANCY = BASE / "authored-dormancy.json"
 PROVENANCE = BASE / "provenance.json"
+SOCIAL_ANCHORS = BASE / "social_anchors.json"
 EXPECTATIONS = BASE / "expectations.json"
 PREDICTION_ERRORS = BASE / "prediction_errors.json"
 MOOD = BASE / "mood.json"
@@ -184,6 +186,7 @@ def _init_wipe_targets():
         ("HABITS", HABITS, False),
         ("DORMANCY", DORMANCY, False),
         ("PROVENANCE", PROVENANCE, False),
+        ("SOCIAL_ANCHORS", SOCIAL_ANCHORS, False),
         ("EXPECTATION_POLICY", INBOX.parent / POLICY_FILE_NAME, False),
         ("EXPECTATIONS", EXPECTATIONS, False),
         ("PREDICTION_ERRORS", PREDICTION_ERRORS, False),
@@ -327,6 +330,14 @@ def cmd_init(args):
     # rendered as the new record's own.
     if PROVENANCE.exists():
         PROVENANCE.unlink()
+    # Social-anchors sidecar (2026-11-28): stale person ledgers, contact
+    # histories, and private notes must never attach to a reseeded
+    # incarnation's ticks (same bug class as the
+    # salience/familiarity resets above). Wiped BEFORE construction:
+    # the tracker fails loud on a corrupt sidecar, which would
+    # otherwise brick --force before the wipe ran.
+    if SOCIAL_ANCHORS.exists():
+        SOCIAL_ANCHORS.unlink()
     # The confidence-decay policy sidecar must restart too: a streak carried
     # across reseed would penalize a fresh mind's first stale prompt, and
     # stale closed_expectations guard marks would suppress notes for the
@@ -1926,6 +1937,82 @@ def cmd_relationships(args):
     return 0
 
 
+def cmd_social_anchors(args):
+    """Social-anchors report: per-person Dunbar layer, contact gap,
+    staleness flag, and same-display-name collisions.
+
+    Read-only: the report is built in full before anything is printed,
+    so a malformed ledger raises before any partial report. Never
+    writes the store or any sidecar, and never prints a private note
+    or diary contents — only whether a diary entry exists for a person.
+    With --felt, prints the felt report instead: first-person language
+    with no numbers anywhere (see social_anchors.felt_report).
+    """
+    from .social_anchors import (
+        DEPTH_NAMES,
+        LAYERS,
+        SocialAnchorsTracker,
+        felt_report,
+        social_anchors_report,
+    )
+    subject = _subject()
+    tick = subject.inspect()["engine"]["tick"]
+    if getattr(args, "felt", False):
+        print(felt_report(SocialAnchorsTracker(SOCIAL_ANCHORS), tick))
+        return 0
+    rep = social_anchors_report(
+        SocialAnchorsTracker(SOCIAL_ANCHORS), tick)
+    print(f"social-anchors (tick {rep['tick']}, {rep['n_anchors']} people, "
+          f"stale after {rep['stale_after']} ticks) — read-only")
+    if not rep["rows"]:
+        print("  no anchors")
+        return 0
+    for row in rep["rows"]:
+        instances = ", ".join(row["instances"])
+        diary = ("; diary entry exists" if row["has_diary_entry"] else "")
+        affinity = (f"; affinity: {row['affinity']:+d}"
+                    if row["affinity"] != 0 else "")
+        ick = ("; the ick" if row["has_ick"] else "")
+        seeded = ("; seeded" if row["seeded"] else "")
+        who = (f"{row['person_id']} ({row['display_name']}; instances: "
+               f"{instances}; kind: {row['kind']}; depth: {row['depth']}"
+               f"{affinity}{ick}{seeded}{diary})")
+        if row["gap"] is None:
+            print(f"  {who}: {row['layer']}, gap undefined "
+                  f"(no recorded contact)")
+        else:
+            stale = " STALE" if row["stale"] else ""
+            eff = (f" / effective {row['effective_contacts']}"
+                   if row["affinity"] != 0 else "")
+            print(f"  {who}: {row['layer']}, gap {row['gap']} "
+                  f"ticks (last contact tick {row['last_contact_tick']}), "
+                  f"recent {row['recent']} / medium {row['medium']} / "
+                  f"long {row['long']} / total {row['total_contacts']}"
+                  f"{eff}{stale}")
+        if row["depth_history"]:
+            trail = "; ".join(
+                f"tick {c['tick']}: {DEPTH_NAMES[c['from']]} -> "
+                f"{DEPTH_NAMES[c['to']]}" for c in row["depth_history"])
+            print(f"    depth history: {trail}")
+    print("  layers (cumulative count vs Dunbar capacity):")
+    for name, _ in LAYERS:
+        layer = rep["layers"][name]
+        over = " OVER CAPACITY" if layer["over_capacity"] else ""
+        print(f"    {name}: {layer['count']} "
+              f"(cumulative {layer['cumulative']}/"
+              f"{layer['cumulative_capacity']}){over}")
+    if rep["milestones"]:
+        print("  milestones (commemorative only — no benefit attached):")
+        for milestone in rep["milestones"]:
+            print(f"    tick {milestone['tick']}: {milestone['text']}")
+    if rep["collisions"]:
+        print("  collisions to watch (same display name, never merged):")
+        for col in rep["collisions"]:
+            print(f"    {col['display_name']} [{col['kind']}]: "
+                  + ", ".join(col["person_ids"]))
+    return 0
+
+
 def cmd_goals(args):
     """Goal-structure report (Domain 17): the live goal population.
 
@@ -2784,6 +2871,12 @@ def main(argv=None):
     p = sub.add_parser("relationships", help="relationship contact gaps: ticks since last contact per person, staleness flag past 500 ticks (read-only)",
                        description="Report ticks since last contact per relationship, with a staleness flag when the gap exceeds 500 ticks. Read-only: computed from the store on every invocation, no writes.")
     p.set_defaults(func=cmd_relationships)
+
+    p = sub.add_parser("social-anchors", help="per-person ledger: Dunbar layer, contact gap, staleness flag, same-display-name collisions (read-only)",
+                       description="Report the per-person social-anchors ledger: Dunbar layer derived from contact frequency, kind and depth (separate axes), ticks since last contact, staleness flag past 500 ticks, depth history, seeded anchors, milestones, and same-display-name collisions to watch (never merged). Read-only: computed on every invocation, no writes, private notes never printed. With --felt, prints the felt report instead: first-person language with no numbers anywhere.")
+    p.add_argument("--felt", action="store_true",
+                   help="first-person felt report instead of the numeric ledger (no numbers, read-only)")
+    p.set_defaults(func=cmd_social_anchors)
 
     p = sub.add_parser("thinkers", help="thinker-identity counts over recent "
                                          "thinker-authored thoughts (read-only)")
