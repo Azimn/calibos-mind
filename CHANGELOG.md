@@ -11,6 +11,33 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-11-29 — `mind selfmodel`: self-model calibration report; articles review, Domain 1 Self and Introspection
+
+New read-only command `mind selfmodel` (module `calibos_mind/selfmodel.py`,
+spec `proposals/2026-11-29-selfmodel-calibration-report.md`), consolidating
+the Article 1 calibration state that was scattered across five separate
+reads (`mind drift`, `mind followthrough`, narrative-claim SQL, a marker
+grep, a first-person-coverage check) into one consistent source for the
+Dec 7 snapshot. Sections: drift (R + trigger KL, reusing the existing
+computation), narrative claims with staleness in ticks, realization
+follow-through (reusing `followthrough.report()`; "no follow-through
+data" when the sidecar is absent, never a fabricated zero),
+self-monitoring marker mention counts over `first_person` text only
+(`embarrass`, `self-decept`, `rationaliz`, `defensive`, `blind spot`),
+labeled in the output as text mentions, NOT felt states, and
+first-person coverage. The command owns no state: no sidecar, no file,
+no mutation; identical store gives byte-identical text. Missing
+`workspace`/`records` or `engine`/`narrative` raises (malformed store),
+never a quiet zero; a genuinely empty records list reports zero with
+the "no ..." lines. 15 new tests in `tests/test_selfmodel.py`, all on
+synthetic /tmp stores. Live verification: tick 1365, 2533 records,
+R 0.997, trigger KL 0.0434, claims comfort 0.5 updated tick 144 (stale
+1221) and social 0.5000000000290986 updated tick 612 (stale 753), 14
+realizations with mean tv 0.30 over 3 measurable, markers 1/3/6/0/2,
+0 missing first-person — every number confirmed against independent
+hand counts. Engine + cartridge byte-identical; no change to tick,
+trace, salience, or any sidecar.
+
 ## 2026-11-28 — Mutation assessment: prediction-error trace KEEP; articles review, Domain 35 Rupture Absorption
 
 Assessment (articles review, rotation domain 35): the prediction-error

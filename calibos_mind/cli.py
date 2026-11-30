@@ -2101,6 +2101,34 @@ def cmd_followthrough(args):
     return 0
 
 
+def cmd_selfmodel(args):
+    """Self-model calibration report (Domain 1): drift, narrative claims
+    with staleness, realization follow-through, self-monitoring marker
+    mentions, first-person coverage — one consistent source for the
+    Article 1 snapshot.
+
+    Read-only: drift_report() and followthrough.report() are pure reads
+    of the live store (+ sidecar), the report dict is built in full
+    before anything is printed, and the command writes no sidecar,
+    creates no file, and mutates nothing. A fresh store has no
+    followthrough.json to mint — the report says so explicitly. Marker
+    counts are labeled as text mentions, NOT felt states.
+    """
+    from .drift import drift_report
+    from .followthrough import FollowthroughTracker, report as ft_report
+    from .selfmodel import format_report, selfmodel_report
+    subject = _subject()
+    state = subject.inspect()
+    tracker = _tracker(subject)
+    drift_rep = drift_report(state, tracker)
+    has_ft = FOLLOWTHROUGH.exists()
+    ft_rep = (ft_report(subject, FollowthroughTracker(FOLLOWTHROUGH))
+              if has_ft else None)
+    rep = selfmodel_report(state, drift_rep, ft_rep, has_ft)
+    print(format_report(rep), end="")
+    return 0
+
+
 def _fmt_strength(value: float) -> str:
     """A strength in exact short form: 0.65 stays "0.65", 0.649 stays
     "0.649" — a two-decimal render would collapse the loss line."""
@@ -2890,6 +2918,9 @@ def main(argv=None):
 
     p = sub.add_parser("followthrough", help="realization follow-through: whether recorded realizations are followed by conduct change (read-only)")
     p.set_defaults(func=cmd_followthrough)
+
+    p = sub.add_parser("selfmodel", help="self-model calibration report: drift, narrative claims + staleness, realization follow-through, marker mentions, first-person coverage (read-only)")
+    p.set_defaults(func=cmd_selfmodel)
 
     p = sub.add_parser("stakes", help="loss ledger: documented losses and current at-risk stakes (read-only)")
     p.set_defaults(func=cmd_stakes)
