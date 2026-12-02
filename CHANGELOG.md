@@ -11,6 +11,154 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-01 — `mind conflicts`: contradiction-flag report; articles review, Domain 24 Excessive Coherence
+
+New module `calibos_mind/conflicts.py` plus read-only `mind conflicts
+[--all]` (spec `~/workspace/goals/calibos-autonomous-mind-operation/
+hidden_files/conflicts-report-spec-2026-12-01.md`). Article 24's
+contradiction-flag surfacing (2026-11-17) assumed the waker adjudicates
+flags, but 19 flags sat pending since tick 686 with none ever resolved
+or rejected, and the only listing (`consolidate --list`) buried them
+among ~1000 dedup/supersede proposals. This is the list the design
+assumed existed: one line per flag (proposal id, both record ids, both
+record ticks, confidence, created tick, age in ticks, rationale
+verbatim), header counts (pending / resolved / rejected / total,
+distinct flagged record ids, flagged records currently in the live
+view, measured from the live view). Default is pending only; `--all`
+adds resolved (with resolved_tick) and rejected (with resolved_tick /
+rejected_reason). In vivo check: 19 pending / 0 resolved / 0 rejected,
+24 distinct flagged records, 0 currently in the live view, ages 711
+ticks — matching a hand count of the journal exactly. The journal is
+read directly with plain `json.load`, deliberately not through
+`consolidate.load_journal` (whose backup-restore path can rewrite the
+primary and read a corrupt primary as empty — a corrupt journal would
+then report a lying "0 flags"). Missing journal: explicit "no proposals
+journal found" line with zero counts; empty journal: defined "no
+contradiction flags recorded"; malformed journal (bad JSON, non-dict
+entry, flag missing a read field, unknown status): ValueError before
+any partial report. Read-only: owns no state, writes nothing, no
+`.tmp` shadow; 21 tests in `tests/test_conflicts.py` (synthetic /tmp
+stores only). Fitness: every reported field matches a seeded journal
+exactly; revert signal: any misstated count/field, any write from the
+command, or a malformed journal producing a partial report or quiet
+zero. Assess after 2026-12-15.
+
+Round 2 fix (same day, critic round 1): a rejected flag whose
+`rejected_reason` was null or empty rendered as fact (`rejected:
+None`, or the degenerate `rejected: : <rationale>`). `_validate_flag`
+now requires a non-empty `rejected_reason` when `status ==
+"rejected"`, raising the same `malformed proposals journal`
+ValueError before any report line; the only writer
+(`consolidate.reject`) refuses an empty reason and always stores a
+non-empty stripped one, so such a flag is corrupt input. The
+accepted-flag `resolved_tick` fallback ("resolved tick unknown")
+stays as-is. Attack file
+`tests/adversarial/test_critic_conflicts_r1.py`: 8/8 pass.
+
+Round 3 fix (same day, critic round 2): the same defect class
+survived in every other field the report prints. `_validate_flag`
+now holds the whole flag to the fail-loud standard round 1 set for
+`rejected_reason`: confidence must be finite and in [0, 1] (the
+only writer, `consolidate._mint`, clamps it there, and `json.loads`
+accepts bare NaN/Infinity, so those rendered as `confidence nan` /
+`confidence inf`); record ids `a`/`b` and the rationale must be
+non-empty strings (an empty rationale rendered the degenerate
+`age 14 ticks: ` line with the adjudication field absent); and the
+kind filter now requires every journal entry to carry a string
+`kind` — a kind-less or non-string-kind entry was silently skipped,
+reporting 0 flags with no error, the exact failure mode this
+instrument exists to fix. One shape is handled at render, not by
+rejection: a rationale carrying an embedded newline is escaped as
+literal `\n` in `_flag_line` (the report dict keeps it verbatim),
+so the flag still prints on one line — the gate test requires the
+flag to render on one line rather than raise. Negative
+created_tick-derived age and negative ids/ticks stay as-is: honest
+arithmetic with no spec range rule. Attack file
+`tests/adversarial/test_critic_conflicts_r2.py`: 16/16 pass (9
+fresh FAIL drivers plus controls, including the confidence 0.0/1.0
+boundaries and the whitespace-only `rejected_reason` verification);
+round-1 file still 8/8; `tests/test_conflicts.py` still 21/21.
+
+Adjudication (same day, design lead, after critic round 3 FAIL):
+the critic's final round found the same defect class in the render
+layer — `rejected_reason` and the record ids `a`/`b` were
+interpolated raw in `_flag_line`, so an embedded newline in any of
+them broke the one-line-per-flag invariant (reachable from a real
+writer: `consolidate.reject` stores `reason.strip()`, which strips
+the ends but not an interior newline). Three failing tests in
+`tests/adversarial/test_critic_conflicts_r3.py` defined the fix
+precisely. With three rounds spent, the design lead applied the
+critic's own prescription directly instead of opening a fourth
+round: the rationale's escape is now a `_one_line` helper applied
+to the rationale, the rejected reason, and both record ids, with
+the report dict keeping every value verbatim. Verified against the
+critic's tests, not the builder's claims: all 52 conflicts-focused
+tests pass (21 builder + 8 round-1 + 16 round-2 + 7 round-3), and
+the full suite is green at 1777 passed + 1 xfailed. The critic
+judged the rationale escape honest (the spec's malformed rule does
+not demand rejecting a multi-line rationale, and escaping renders
+the corruption visibly and reversibly); the same judgment extends
+to the other two strings. Engine and cartridge byte-identical.
+SHIPPED on this adjudication; assess after 2026-12-15.
+
+## 2026-11-30 — Recurrence trace: admission-recurrence marker instrument; articles review, Domain 2 Spontaneous Thought
+
+New module `calibos_mind/recurrence.py` plus read-only `mind recurrence`
+(spec `research/specs/recurrence-trace-2026-11-30.md`). V4 Article 2's
+"why am I thinking about this again?" check is absent (0 records); it
+must emerge, not be installed as composed prose, so this mutation builds
+only the instrument: a tracker observing the record ids admitted to the
+top-16 view on waking/heartbeat ticks only, and a report. A record
+becomes a recurrence at >= 3 admissions spanning >= 100 ticks; exactly
+one marker per record (the `marked` flag latches; further admissions
+update count/span but mint no second marker). Sidecar `recurrence.json`
+(local-only, gitignored) holds per-record first/last admission tick,
+admission count, and marker state, capped at the most recent 512
+tracked records by last_tick. No store records minted, no prose
+composed, no retrieval / salience / drift / conduct outcome changes;
+view construction is byte-identical with and without the tracker.
+Read-only commands and dream ticks never touch the sidecar;
+`mind init --force` wipes it. Corrupt sidecar fails loud with
+ValueError at construction, before any tick advances; the marking
+invariant (marked exactly when count >= 3 and span >= 100) is validated
+on load. 27 new tests in `tests/test_recurrence.py`, all on synthetic
+/tmp stores, including the canonical 100/250/400 marker, the span-100
+boundary, no-marker below either line, no second marker after marking,
+independent second records, save/load round-trip, determinism,
+1000-admission soak bounded at 512, 22 malformed-sidecar variants,
+read-only sweep + dream isolation, `init --force` wipe, and the
+`*.tmp` atomic-save shadow gitignore check. End-to-end (probed,
+identical across two runs): 150 default waking ticks on a fresh
+synthetic store mark the six seed records with first tick 1, last tick
+150, count 150 (8 markers total). Engine + cartridge byte-identical;
+no change to tick, trace, salience, or any other sidecar. Assess after
+2026-12-14; revert on a marker for < 3 admissions or < 100-tick span,
+a duplicate marker, any write from a read-only or dream path, or the
+sidecar surviving `init --force`.
+
+### 2026-11-30 (round 3) — Recurrence trace: cap enforced on the load path
+
+Critic round 2 found the root defect the round-1 soak missed: the
+512 cap was enforced only on the `observe()` write path, so a
+sidecar holding 600 valid entries loaded silently, `report()`
+advertised tracked=600 against the cap, and `save()` re-persisted
+all 600. Fix in `calibos_mind/recurrence.py`: the constructor now
+trims to the most recent 512 tracked records by last_tick (the same
+eviction rule `observe()` uses) after validating every entry, so the
+cap holds as a state invariant regardless of how the sidecar was
+produced; `report()` and `save()` follow automatically from the
+trimmed in-memory state. One consequence the load trim alone did
+not satisfy: a backdated observation of a trimmed-away record was
+re-added and then instantly evicted by the cap, yet `observe()`
+reported True — the sidecar had not moved. `observe()` now returns
+net state change (snapshot before, compare after cap enforcement),
+matching its documented "True when the sidecar moved" contract;
+production ticks are non-decreasing, so a fresh admission can never
+be its own eviction victim and this changes nothing on the live
+path. Round-2 critic file now passes 11/11; round-1 critic file and
+`tests/test_recurrence.py` still pass; full suite green. No test
+weakened; engine + cartridge byte-identical; no commit.
+
 ## 2026-11-29 — `mind selfmodel`: self-model calibration report; articles review, Domain 1 Self and Introspection
 
 New read-only command `mind selfmodel` (module `calibos_mind/selfmodel.py`,

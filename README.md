@@ -49,6 +49,7 @@ always a valid answer.
     ./mind drift [--window N]        # persona-drift signals (read-only)
     ./mind relationships             # contact gap per relationship, staleness flag past 500 ticks (read-only)
     ./mind consolidate [--list]      # dry-run consolidation scan (read-only); proposals to journal
+    ./mind conflicts [--all]         # contradiction-flag report: every flag, one line each, for waker adjudication (read-only)
     ./mind consolidate --accept <id>...      # accept proposal(s): archive losers with written reasons
     ./mind consolidate --reject <id> --reason "..."   # reject a proposal (reason kept)
     ./mind consolidate --quarantine <record-id> --reason "..."  # archive one record now

@@ -38,6 +38,8 @@ indefinitely. Quick reference:
     mind followthrough                   realization follow-through: whether recorded realizations are followed by conduct change (read-only)
     mind stakes                          loss ledger: documented losses and current at-risk stakes (read-only)
     mind predictions                     prediction-error traces: counts, trace rate over the last 100 prediction-carrying events, recent + largest errors (read-only)
+    mind access                           access report: view composition, available vs unavailable, view shows N of M (read-only)
+    mind conflicts [--all]               contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)
     mind consolidate [--list]          dry-run consolidation scan (read-only); dedup/supersede/flag proposals to journal
     mind consolidate --accept <id>...  accept proposal(s): archive losers with written reasons
     mind consolidate --reject <id> --reason "..."
@@ -80,6 +82,7 @@ PERSONALITY_DRIFT = BASE / "personality-drift.json"
 GOALS = BASE / "goals.json"
 FOLLOWTHROUGH = BASE / "followthrough.json"
 STAKES = BASE / "stakes.json"
+RECURRENCE = BASE / "recurrence.json"
 DEFERRALS = BASE / "deferrals.json"
 ARCHIVE = BASE / "archive"
 PROPOSALS = BASE / "proposals"
@@ -195,6 +198,7 @@ def _init_wipe_targets():
         ("GOALS", GOALS, False),
         ("FOLLOWTHROUGH", FOLLOWTHROUGH, False),
         ("STAKES", STAKES, False),
+        ("RECURRENCE", RECURRENCE, False),
         ("DEFERRALS", DEFERRALS, False),
         ("SALIENCE", SALIENCE, False),
         ("INTEROCEPTION", INTEROCEPTION, False),
@@ -398,6 +402,14 @@ def cmd_init(args):
     # which would otherwise brick --force before the wipe ran.
     if STAKES.exists():
         STAKES.unlink()
+    # Admission-recurrence sidecar (2026-11-30): stale admission
+    # histories and markers must never attach to a reseeded
+    # incarnation's ticks (same bug class as the
+    # salience/familiarity resets above). Wiped BEFORE construction:
+    # the tracker fails loud on a corrupt sidecar, which would
+    # otherwise brick --force before the wipe ran.
+    if RECURRENCE.exists():
+        RECURRENCE.unlink()
     # Deferral-bucket sidecar (2026-11-12): stale buckets, deferred
     # items, and release records must never attach to a reseeded
     # incarnation's ticks (same bug class as the
@@ -533,6 +545,16 @@ def _run_tick(subject):
     # the sidecar.
     from .stakes import StakesTracker
     stracker = StakesTracker(STAKES)
+    # Admission-recurrence trace (domain 2, 2026-11-30): the tracker is
+    # constructed here, before the heartbeat, so a corrupt sidecar fails
+    # loudly before the tick runs (fail-closed, same precedent as
+    # mood/interoception/personality/goals/followthrough/stakes), never
+    # silently resets. It is fed after the tick, below, at the same
+    # hook as the familiarity feed — observing the tick's admitted view
+    # ids. Waking ticks only — _run_tick never serves dream ticks, and
+    # read-only commands never tick, so neither can write the sidecar.
+    from .recurrence import RecurrenceTracker
+    rtracker = RecurrenceTracker(RECURRENCE)
     # Host-layer feeder (2026-10-08): slow tick-count rhythm of the frozen
     # engine's food/drink events — waking ticks only. Enqueued before the
     # heartbeat so the tick consumes them as external events; the engine's
@@ -820,6 +842,27 @@ def _run_tick(subject):
         changed = ftracker.observe(ws._last_view_ids, ws._last_near_miss_ids)
         if changed:
             ftracker.save()
+    # Admission-recurrence trace (domain 2, 2026-11-30): one observation
+    # of this waking tick's admitted view ids. Placed here — after the
+    # familiarity feed — so a quiet tick's explicitly built view is the
+    # one observed (the familiarity block builds it when the heartbeat
+    # built none; this block builds it too when familiarity is absent),
+    # and the ids are this tick's admissions, not a stale side-channel.
+    # The tracker is an observer, never a selector: view construction
+    # is byte-identical with and without it. Save only when the tracker
+    # reports a change (no-op write discipline, mirroring
+    # familiarity/personality). Waking ticks only — _run_tick never
+    # serves dream ticks, and read-only commands never tick, so neither
+    # can touch the sidecar.
+    _rws = subject.workspace
+    if not _rws._last_view_ids:
+        # Quiet tick: the heartbeat built no views, so the side-channel
+        # is the class default. Build the tick's view explicitly so
+        # each waking tick contributes one (view, observe) cycle; view
+        # construction is side-effect-free (no store writes).
+        _rws.view()
+    if rtracker.observe(_rws._last_view_ids, result["tick"]):
+        rtracker.save()
     state = subject.inspect()
     new = state["trace"][before:]
     triggers = [t["trigger"]["kind"] for t in new if t["kind"] == "cognition_trigger"]
@@ -2193,6 +2236,33 @@ def cmd_stakes(args):
     return 0
 
 
+def cmd_recurrence(args):
+    """Admission-recurrence report (Domain 2): records admitted to the
+    view >= 3 times spanning >= 100 ticks.
+
+    Read-only: the tracker constructor only reads the sidecar, and
+    report() is a pure read. This command constructs no subject and
+    touches no store — it never writes the sidecar and never mints one
+    on a fresh store. A corrupt sidecar raises ValueError (fail loud),
+    like the other trackers. On a store with no recurrences it says so
+    explicitly — never a quiet zero.
+    """
+    from .recurrence import RecurrenceTracker, report
+    rep = report(RecurrenceTracker(RECURRENCE))
+    print(f"recurrence ({rep['tracked']} tracked, {rep['marked']} marked) "
+          f"— read-only")
+    if not rep["recurrences"]:
+        print("  no recurrences recorded")
+    else:
+        print(f"  recurrences (admitted >= {rep['mark_count']} times "
+              f"spanning >= {rep['mark_span']} ticks, most recent first):")
+        for row in rep["recurrences"]:
+            print(f"    {row['record_id']}: first tick {row['first']}, "
+                  f"last tick {row['last']}, span {row['span']}, "
+                  f"{row['count']} admissions")
+    return 0
+
+
 def cmd_access(args):
     """Access report (Domain 32): what the thinker can actually see.
 
@@ -2214,6 +2284,37 @@ def cmd_access(args):
                         availability_path=ARCHIVE / "availability.json",
                         view_size=view_size)
     print(format_access_report(rep))
+    return 0
+
+
+def cmd_conflicts(args):
+    """Contradiction-flag report (Domain 24): every flag in the
+    proposals journal, one line each, for waker adjudication.
+
+    Read-only: the journal is read directly with plain json.load —
+    deliberately NOT through consolidate.load_journal, whose
+    backup-restore path can rewrite the primary and read a corrupt
+    primary as empty (a corrupt journal would then report a lying
+    "0 flags"). The report dict is built in full before anything is
+    printed, so a malformed journal raises before any partial report.
+    Never writes the store or any sidecar, and mints none on a fresh
+    store — this command owns no state, so any write would be a
+    defect. The flagged-in-live-view count is measured from the live
+    view's record ids, never assumed.
+    """
+    from .conflicts import conflicts_report, format_conflicts_report
+    subject = _subject()
+    tick = subject.inspect()["engine"]["tick"]
+    view = subject.workspace.view()
+    view_ids = getattr(view, "record_ids", None)
+    if view_ids is None:
+        # Defensive fallback: view() always carries record_ids, but a
+        # view without them must never misattribute — fall back to the
+        # side-channel the view itself just populated.
+        view_ids = subject.workspace._last_view_ids
+    rep = conflicts_report(PROPOSALS / "proposals.json", tick,
+                           view_ids=set(view_ids))
+    print(format_conflicts_report(rep, show_all=args.all), end="")
     return 0
 
 
@@ -2925,8 +3026,17 @@ def main(argv=None):
     p = sub.add_parser("stakes", help="loss ledger: documented losses and current at-risk stakes (read-only)")
     p.set_defaults(func=cmd_stakes)
 
+    p = sub.add_parser("recurrence", help="admission-recurrence markers: records admitted to the view >= 3 times spanning >= 100 ticks (read-only)")
+    p.set_defaults(func=cmd_recurrence)
+
     p = sub.add_parser("access", help="access report: view limit, pinned/view composition, available vs unavailable counts, inner_ear, view shows N of M records (read-only)")
     p.set_defaults(func=cmd_access)
+
+    p = sub.add_parser("conflicts", help="contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)")
+    p.add_argument("--all", action="store_true",
+                   help="list resolved and rejected flags too "
+                        "(default: pending only)")
+    p.set_defaults(func=cmd_conflicts)
 
     p = sub.add_parser("predictions", help="prediction-error traces: counts, trace rate over the last 100 prediction-carrying events, recent + largest errors (read-only)")
     p.set_defaults(func=cmd_predictions)

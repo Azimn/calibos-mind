@@ -99,6 +99,12 @@ provenance.json
 # layer rules and check live in calibos_mind/social_anchors.py, which
 # IS tracked; only the per-person ledger stays private.
 social_anchors.json
+# Admission-recurrence traces (2026-11-30): per-record first/last
+# admission tick, admission count, and marker state. Private
+# metacognitive state, local-only like salience.json — the marking
+# rule lives in calibos_mind/recurrence.py, which IS tracked; only
+# the per-run admission histories stay private.
+recurrence.json
 
 # Carrying-list ablation (2026-10-05): fixed assignment salt and append-only
 # arm log. Private experiment runtime state, local-only like provenance.json
