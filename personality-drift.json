@@ -1,29 +1,13 @@
 {
  "lifetime": {
-  "approach": 209,
+  "approach": 212,
   "explore": 24,
   "observe": 19,
   "rest": 27,
-  "seek_contact": 98,
+  "seek_contact": 99,
   "self_soothe": 16
  },
  "window": [
-  [
-   1322,
-   "seek_contact"
-  ],
-  [
-   1323,
-   "approach"
-  ],
-  [
-   1324,
-   "observe"
-  ],
-  [
-   1325,
-   "seek_contact"
-  ],
   [
    1326,
    "approach"
@@ -406,6 +390,22 @@
   ],
   [
    1421,
+   "approach"
+  ],
+  [
+   1422,
+   "approach"
+  ],
+  [
+   1423,
+   "approach"
+  ],
+  [
+   1424,
+   "seek_contact"
+  ],
+  [
+   1425,
    "approach"
   ]
  ]
