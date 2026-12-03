@@ -11,6 +11,117 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-02 — `mind removal-test`: selective-removal test instrument; articles review, Domain 4 Memory Artificiality
+
+New module `calibos_mind/removal_test.py` plus `mind removal-test
+[--target ID] [--control ID] [--ticks N]` (spec
+`~/workspace/goals/calibos-autonomous-mind-operation/hidden_files/removal-test-spec-2026-12-02.md`).
+Article 4's sharpest untested check: selective memory removal should
+change outcomes predicted to depend on that memory. The command copies
+the live store plus every sidecar into four fresh `/tmp` arms (target,
+control, control-repeat, untouched baseline), archives the target in one
+arm and a matched control in two others through the same availability
+mechanism `mind consolidate --quarantine` uses, replays N deterministic
+heartbeat ticks per arm (InboxCognition returns None, no LLM), and
+compares pre-registered outcomes: conduct sequence/mix, trigger mix,
+view composition, habit firings (formed habit at/above the 0.65 bypass
+threshold), narrative-claim inputs. Verdict MEDIATED / NOT-MEDIATED /
+NO-VERDICT. The determinism pre-check (control arm replayed twice from
+identical copies, vectors must match exactly) gates every verdict, and
+the control must match the untouched baseline or the verdict is
+NO-VERDICT (control not inert) rather than a finding. Defaults: target
+is the most-recalled grown record, control is same-age with zero recalls
+and zero memory links; explicit ids override. Refuses unknown ids,
+target == control, pinned/cartridge records, and ticks outside 1..200,
+all before any replay. Live-store isolation: no live subject is ever
+constructed (live reads are read-only SQLite plus read-only sidecar
+reads; replays run with every cli store path redirected at a `/tmp`
+arm), and a before/after live-tree hash is compared — a mismatch raises
+and voids the verdict. No sidecar is minted; arms are deleted when the
+run ends. One determinism leak needed handling: the frozen engine mints
+its own Memory objects with uuid4 ids, so narrative-claim evidence is
+compared by content (kind, summary, created tick, strength, emotional
+charge), never by raw uuid. In vivo check (5 ticks): determinism passed,
+control == baseline, verdict NOT-MEDIATED for the default target
+(experience-771, 8 recalls, 2 links), live tree unchanged. Cost note:
+~7s per replay tick on the live store (6.9 MB payload round-trips per
+transaction), so the default 30 ticks takes on the order of 14 minutes
+across the four arms. 23 tests in `tests/test_removal_test.py`
+(synthetic /tmp stores only): positive case MEDIATED via view,
+negative case NOT-MEDIATED, determinism of two identical replays,
+fail-loud cases, malformed-copy refusal, fresh-store defined output,
+narrative canonicalization, habit threshold, CLI wiring. Fitness:
+determinism, positive/negative cases, control discipline, live-store
+isolation, fail loud, fresh-store output; revert signal: a MEDIATED
+verdict for a record a hand check shows cannot mediate, a
+NOT-MEDIATED verdict for a heavily-linked record where the harness
+shows the link path is live, any live write, a non-deterministic replay
+reported as a verdict, or any existing test regressing. Assess after
+2026-12-16.
+
+Round 2 (critic round 1, 2026-12-02): fixed six fail-loud defects the
+critic's attack tests pinned — (1) a salience sidecar `{}` (no
+"records" key) now raises instead of reading every recall count as
+zero; (2) a salience entry with no "recalls" key now raises instead of
+reading zero recalls; (3) a payload with `workspace.records` present
+but not a list now raises RemovalTestError instead of a raw TypeError
+from enumerate(); (4) the `C.quarantine()` calls in `run_removal_test`
+are wrapped so a ConsolidationError becomes a RemovalTestError and
+cannot skip the live-tree hash check; (5) `cmd_removal_test` catches
+ConsolidationError too and returns 1 cleanly (`removal-test: <msg>`,
+the `cmd_consolidate` convention) with no traceback; (6) the inbox
+mkdir in `_redirected_cli_paths` moved inside the try/finally so a
+mkdir failure cannot leave every cli store path redirected at the
+bogus root. Verdict display: a MEDIATED headline now always carries
+its basis, e.g. "MEDIATED via view only (retrieval-side; the stronger
+continuity claim is not supported by a view-only finding)"; the
+report's existing retrieval-side flag is unchanged. All 8 preserved
+critic attack tests pass; the 23 shipped removal-test tests still pass.
+
+Round 3 (critic round 2, 2026-12-02): fixed two defect classes the
+critic's fresh attacks pinned — (1) the live-tree after-hash now runs
+in a finally on EVERY exit path (success, failure, early return),
+never only on the success path: the arm work moved into `_run_arms`
+and `run_removal_test` captures the failure, runs the after-hash in
+the finally, then re-raises; precedence decided and documented in the
+module docstring and the function docstring: a changed live tree
+takes precedence over the original failure (the reported error names
+the tree change), but the original failure is chained as the cause
+(`raise ... from failure`), never silently masked, and a hash that
+itself cannot be computed fails loud as unprovable isolation; (2)
+the OSError escape class is closed at the boundary: quarantine's
+write path (archive mkdir/append, availability mkstemp/replace) is
+caught alongside ConsolidationError, `/tmp` mint and arm-copy
+failures are wrapped as RemovalTestError, and `cmd_removal_test`
+catches OSError too, so the CLI never exits via uncaught exception
+on an operational failure (`removal-test: <msg>` + return 1, the
+`cmd_consolidate` convention). Natural trigger covered: a live
+`archive` path that is a file instead of a directory now fails clean.
+All 16 preserved critic round-2 attack tests pass (the 7 that failed
+in round 2 plus the 9 verification tests), the 8 round-1 attack tests
+still pass, and the 23 shipped removal-test tests still pass.
+
+Design-lead adjudication (critic round 3, 2026-12-02): critic FAIL with
+4 fresh attacks in 2 new escape classes plus 1 defense-in-depth gap;
+the loop's 3 rounds were spent, so the design lead applied the
+critic's prescribed fixes directly and verified against the critic's
+own tests — (1) `print_report` moved inside the `cmd_removal_test`
+try, so a broken-pipe stdout failure returns 1 cleanly instead of
+tracebacking after a successful run; (2) `consolidate._read_availability`
+now validates that `"excluded"` is a dict (a list-valued journal
+escaped as raw AttributeError from `excluded_ids` and as TypeError
+from `_archive_entry`; the one check heals both paths and hardens
+`mind consolidate` generally, since every consumer treats `excluded`
+as a dict); (3) the after-hash finally broadens from OSError to
+Exception, so any uncomputable hash fails loud as unprovable
+isolation. Verified: all 14 round-3 attack tests, all 16 round-2, all
+8 round-1, and the 23 shipped tests pass (61 targeted, synthetic
+/tmp stores only); full suite 1800 passed + 1 xfailed. SHIPPED.
+Registered in the articles rotation state, assess after 2026-12-16.
+Known caveat (critic, not a defect): a concurrent heartbeat writing
+a sidecar mid-run would trip the "live tree changed" void — inherent
+to the hash proof with no locking, out of this spec's scope.
+
 ## 2026-12-01 — `mind conflicts`: contradiction-flag report; articles review, Domain 24 Excessive Coherence
 
 New module `calibos_mind/conflicts.py` plus read-only `mind conflicts

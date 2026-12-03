@@ -46,6 +46,9 @@ indefinitely. Quick reference:
                                        reject a proposal (reason kept)
     mind consolidate --quarantine <record-id> --reason "..."
                                        archive one record immediately (audit-trailed)
+    mind removal-test [--target ID] [--control ID] [--ticks N]
+                                       selective-removal test (Article 4): replay N
+                                       ticks with/without a record on /tmp copies
     mind ablation                        carrying-list ablation: run log + readiness
 """
 from __future__ import annotations
@@ -2849,6 +2852,13 @@ def cmd_consolidate(args):
         return 1
 
 
+def cmd_removal_test(args):
+    """Selective-removal test (V4 Article 4); the instrument lives in
+    calibos_mind/removal_test.py — this is only the CLI entry point."""
+    from . import removal_test
+    return removal_test.cmd_removal_test(args)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="mind", description="Calibos' private cognitive tool")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -3134,6 +3144,19 @@ def main(argv=None):
     p.add_argument("--reason", default="",
                    help="written reason, required with --reject and --quarantine")
     p.set_defaults(func=cmd_consolidate)
+
+    p = sub.add_parser("removal-test",
+                       help="selective-removal test (Article 4): replay ticks "
+                            "with/without a record on /tmp copies of the store")
+    p.add_argument("--target", metavar="RECORD-ID", default=None,
+                   help="record to remove in the target arm "
+                        "(default: most-recalled grown record)")
+    p.add_argument("--control", metavar="RECORD-ID", default=None,
+                   help="matched control record for the control arms "
+                        "(default: same-age, zero-recall, zero-link record)")
+    p.add_argument("--ticks", type=int, default=30,
+                   help="heartbeat ticks to replay per arm (1..200, default 30)")
+    p.set_defaults(func=cmd_removal_test)
 
     args = parser.parse_args(argv)
     return args.func(args)

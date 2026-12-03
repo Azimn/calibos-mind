@@ -726,7 +726,8 @@ def _read_availability(base: str | Path) -> dict:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (ValueError, OSError) as exc:
         raise ConsolidationError(f"availability journal unreadable at {path}: {exc}")
-    if not isinstance(data, dict) or "excluded" not in data:
+    if (not isinstance(data, dict) or "excluded" not in data
+            or not isinstance(data["excluded"], dict)):
         raise ConsolidationError(f"availability journal malformed at {path}")
     return data
 
