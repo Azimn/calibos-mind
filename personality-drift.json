@@ -1,77 +1,13 @@
 {
  "lifetime": {
-  "approach": 212,
+  "approach": 221,
   "explore": 24,
-  "observe": 19,
-  "rest": 27,
-  "seek_contact": 99,
-  "self_soothe": 16
+  "observe": 20,
+  "rest": 28,
+  "seek_contact": 103,
+  "self_soothe": 17
  },
  "window": [
-  [
-   1326,
-   "approach"
-  ],
-  [
-   1327,
-   "seek_contact"
-  ],
-  [
-   1328,
-   "approach"
-  ],
-  [
-   1329,
-   "approach"
-  ],
-  [
-   1330,
-   "seek_contact"
-  ],
-  [
-   1331,
-   "explore"
-  ],
-  [
-   1332,
-   "rest"
-  ],
-  [
-   1333,
-   "approach"
-  ],
-  [
-   1334,
-   "seek_contact"
-  ],
-  [
-   1335,
-   "approach"
-  ],
-  [
-   1336,
-   "approach"
-  ],
-  [
-   1337,
-   "approach"
-  ],
-  [
-   1338,
-   "seek_contact"
-  ],
-  [
-   1339,
-   "approach"
-  ],
-  [
-   1340,
-   "approach"
-  ],
-  [
-   1341,
-   "approach"
-  ],
   [
    1342,
    "approach"
@@ -406,6 +342,70 @@
   ],
   [
    1425,
+   "approach"
+  ],
+  [
+   1426,
+   "self_soothe"
+  ],
+  [
+   1427,
+   "approach"
+  ],
+  [
+   1428,
+   "seek_contact"
+  ],
+  [
+   1429,
+   "approach"
+  ],
+  [
+   1430,
+   "approach"
+  ],
+  [
+   1431,
+   "seek_contact"
+  ],
+  [
+   1432,
+   "approach"
+  ],
+  [
+   1433,
+   "approach"
+  ],
+  [
+   1434,
+   "rest"
+  ],
+  [
+   1435,
+   "seek_contact"
+  ],
+  [
+   1436,
+   "approach"
+  ],
+  [
+   1437,
+   "approach"
+  ],
+  [
+   1438,
+   "observe"
+  ],
+  [
+   1439,
+   "approach"
+  ],
+  [
+   1440,
+   "seek_contact"
+  ],
+  [
+   1441,
    "approach"
   ]
  ]

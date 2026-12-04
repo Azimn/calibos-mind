@@ -11,6 +11,60 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-03 — articles review, Domain 5 Relationship Artificiality; contact-gap instrument kept; no mutation shipped
+
+Verdict PARTIAL, unchanged from the V4 deep analysis (2026-11-23). Tick
+1429, 2682 records. One check addressed (stable identity markers: name
+Calibos, voice, avatar stable across chats); the rest of the domain is
+schema-level partials and absences. Live store: three relationships
+(dfrotz, personal-saturday, self-directed) with identical template
+vectors (trust 0.32, comfort 0.28, respect 0.35, attachment 0.12,
+affection 0.08, safety 0.45, familiarity 0.055, obligation 0.0,
+uncertainty 1.0); only `interest` moves, 0.4007-0.4020 across the three
+(spread 0.0013, no differentiation). No entry for Jay or Kiki;
+present_others empty; beliefs empty; 0 of 2682 records mention any
+relationship label. Familiarity frozen at 0.055 despite contact gaps of
+896/759/1286 ticks (was 735/598/1125 at tick 1268), all STALE; gaps grew
+exactly +161 with the tick, zero contact in between. Relationship values
+feed nothing: CONCEAL reads the global trust pressure, not per-person
+trust; no code path reads trust/affection/familiarity for any decision;
+apology events bypass to REPAIR but touch no relationship state. The
+social-anchors ledger (Nov 28) holds 0 anchors and no sidecar file:
+`record_contact()` has no live caller. Trust vs liking are separate
+fields but never diverge in vivo and neither is ever used.
+Jealousy/dependency/resentment absent by design (emerge-only, not
+installed). Next domain 6 Social cognition.
+
+Mutation assessment (due today): relationship contact-gap instrument —
+KEEP. Live gaps exact at tick 1429 (896/759/1286 = 1429 minus
+last_contact_tick 533/670/143), each +230 since the tick-1199
+verification, consistent with zero contact in between; all three
+correctly STALE; familiarity matches the store; read-only verified in
+vivo (payload SHA256 identical before and after `mind relationships`,
+tick unchanged at 1429). No revert signal triggered.
+
+No mutation shipped today. The Article 5 core gap (relationships inert,
+no person model) is engine-level (frozen) or Jay-routed (person
+entries). The one live candidate, wiring
+`social_anchors.record_contact()` into the contact path, is blocked on
+Jay's person-to-label mapping decision: wiring every `--from` label as a
+person would file session labels (dfrotz, personal-saturday) as people,
+the exact blur the ledger exists to prevent. That wiring is a proposal
+for Jay, not a build.
+
+Record-keeping fix (late entry): the social-anchors module
+(`calibos_mind/social_anchors.py`, CLI `mind social-anchors`,
+`tests/test_social_anchors.py`, `tests/test_social_anchors_round2.py`)
+was built 2026-11-28 in a side worktree (`~/workspace/mind-social-anchors`)
+and landed in this repo 2026-11-29 via the daily backup with no CHANGELOG
+entry, no builder/critic loop record, and no rotation registration. Its
+170 tests pass in this tree; the module itself is not under question, but
+the landing bypassed the loop's changelog rule, so this entry records it
+now. The ledger remains unpopulated until the mapping decision above.
+
+Drift: R 0.998 (0.998 Dec 2; non-decreasing). Trigger KL 0.0696 (down
+from 0.0937). 0 open commitments, 0 open expectations, inbox 0 waiting.
+
 ## 2026-12-02 — `mind removal-test`: selective-removal test instrument; articles review, Domain 4 Memory Artificiality
 
 New module `calibos_mind/removal_test.py` plus `mind removal-test
