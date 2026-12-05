@@ -1,10 +1,10 @@
 {
   "status": "reconciled",
-  "tick": 1437,
-  "opened_at": "2026-12-04T07:23:45.357722+00:00",
+  "tick": 1454,
+  "opened_at": "2026-12-05T07:23:43.895914+00:00",
   "open_loops": [],
   "ablation_arm": "WITHHELD",
-  "reconciled_at": "2026-12-04T07:23:54.403853+00:00",
-  "wake_id": "experience-2708",
+  "reconciled_at": "2026-12-05T07:23:51.431183+00:00",
+  "wake_id": "experience-2736",
   "silent": false
 }

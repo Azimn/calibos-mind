@@ -11,6 +11,53 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-04 — articles review, Domain 6 Social Cognition; follow-through surfacing kept; no mutation shipped
+
+Verdict UNSUPPORTED, unchanged from the V4 deep analysis (2026-11-23) and
+cycle 2, and the only whole-article Unsupported among the original 30. Tick
+1445, 2712 records. 0 addressed, 1 partial (schema-level only), 17 absent,
+1 emerge-don't-install. No person model exists anywhere in the wrapper or
+the frozen engine: beliefs empty, present_others empty, no entry for Jay or
+for Kiki; the three relationships on file are session labels
+(self-directed, dfrotz, personal-saturday) with literally identical
+template values (trust 0.32, comfort 0.28, respect 0.35, attachment 0.12,
+affection 0.08, safety 0.45, familiarity 0.055, obligation 0.0,
+uncertainty 1.0); only interest moves, 0.4007-0.4020. Familiarity frozen at
+0.055 despite contact gaps of 912/775/1302 ticks, all STALE. Conduct
+selection uses only the mind's own needs and pressures. The single partial
+is withholding: the engine has a CONCEAL action gated on trust pressure
+below 0.25 (counterfactual.py), but trust pressure sits at 1.0 and it has
+never fired in 1445 ticks; the one "conceal" text hit in 2712 records is
+Pinocchio prose (experience-2351), not an action. 245 records mention
+Jay/Kiki in waker-authored prose; nothing in the engine models them. The
+social-anchors ledger holds 0 anchors and no sidecar file:
+record_contact() still has no live caller. V4's wording (fallible,
+differentiated models of other agents; confidence reflecting uncertainty)
+does not soften this: there is nothing to be fallible about, because there
+is no model. Next domain 7 Motivation.
+
+Mutation assessment (due today): realization follow-through surfacing —
+KEEP. Verified against the live store at tick 1445: exactly one temporal
+summary record per surfaced entry (experience-2231 thirst swing 1177/conv
+1185; experience-2350 hunger 1249/1257; experience-2503 thirst 1321/1329;
+experience-2670 hunger 1393/1400), no duplicates, and no summary for any
+of the 12 insufficient-window rows. Before/after mixes match report()
+exactly for the 3 currently-measurable rows (tv 0.45/0.30/0.20, mean
+0.32). The 1177 summary's windows have since evaporated under the 256-row
+log cap (report now shows before 0/20), but it was measurable at mint time
+(tick 1217); evaporation after mint is anticipated by the design, not a
+fabrication. No write from a read-only or dream path observed; sidecar
+intact (4 surfaced, 0 owed).
+
+No mutation shipped. The Article 6 core gap is engine-level (frozen) or
+Jay-routed (person entries). The person-to-label mapping proposal escalated
+Dec 3 is still unanswered by Jay, so wiring social_anchors.record_contact()
+into the contact path stays blocked: wiring every --from label as a person
+would file session labels as people, the exact blur the ledger exists to
+prevent. No new instrument proposed: access/selfmodel/conflicts already
+measure the emptiness, and a social-cognition report would only re-report
+it.
+
 ## 2026-12-03 — articles review, Domain 5 Relationship Artificiality; contact-gap instrument kept; no mutation shipped
 
 Verdict PARTIAL, unchanged from the V4 deep analysis (2026-11-23). Tick
