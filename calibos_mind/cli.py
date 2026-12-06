@@ -40,6 +40,7 @@ indefinitely. Quick reference:
     mind predictions                     prediction-error traces: counts, trace rate over the last 100 prediction-carrying events, recent + largest errors (read-only)
     mind access                           access report: view composition, available vs unavailable, view shows N of M (read-only)
     mind conflicts [--all]               contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)
+    mind motivation                        motivation report: per-need level/felt band, conduct share, near-tie involvement, narrative claims (read-only)
     mind consolidate [--list]          dry-run consolidation scan (read-only); dedup/supersede/flag proposals to journal
     mind consolidate --accept <id>...  accept proposal(s): archive losers with written reasons
     mind consolidate --reject <id> --reason "..."
@@ -2321,6 +2322,35 @@ def cmd_conflicts(args):
     return 0
 
 
+def cmd_motivation(args):
+    """Motivation report (Domain 7): per-need level/felt band, conduct
+    share, near-tie involvement, narrative claims — one place that puts
+    pressure, selection, contest, and stated priority side by side.
+
+    Read-only: motivation_report() is a pure read of the live store
+    plus the followthrough, ambivalence, and goals sidecars, and the
+    report dict is built in full before anything is printed, so a
+    malformed store or sidecar raises before any partial report. Never
+    writes the store or any sidecar, mints none on a fresh store, and
+    owns no sidecar of its own — this command owns no state, so any
+    write would be a defect. A missing ambivalence sidecar renders
+    the near-tie columns "none"; a fresh store reports "no motivation
+    signals" with every row present at its seeded-default level.
+    """
+    from .motivation import format_motivation_report, motivation_report
+    subject = _subject()
+    tracker = getattr(subject.workspace, "interoception_tracker", None)
+    if tracker is None:
+        from .interoception import InteroceptionTracker
+        tracker = InteroceptionTracker(INTEROCEPTION)
+    rep = motivation_report(
+        subject, ambivalence_path=AMBIVALENCE,
+        followthrough=FOLLOWTHROUGH, goals=GOALS,
+        interoception_tracker=tracker)
+    print(format_motivation_report(rep), end="")
+    return 0
+
+
 def cmd_predictions(args):
     """Prediction-error report (Domain 21): the engine's own surprise, observed.
 
@@ -3047,6 +3077,9 @@ def main(argv=None):
                    help="list resolved and rejected flags too "
                         "(default: pending only)")
     p.set_defaults(func=cmd_conflicts)
+
+    p = sub.add_parser("motivation", help="motivation report: per-need level/felt band, conduct share over the last 100 action-bearing ticks, near-tie involvement, narrative claims with staleness (read-only)")
+    p.set_defaults(func=cmd_motivation)
 
     p = sub.add_parser("predictions", help="prediction-error traces: counts, trace rate over the last 100 prediction-carrying events, recent + largest errors (read-only)")
     p.set_defaults(func=cmd_predictions)

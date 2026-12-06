@@ -11,6 +11,59 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-05 — articles review, Domain 7 Motivation; `mind motivation` report instrument shipped
+
+New module `calibos_mind/motivation.py` + `mind motivation` CLI command (spec:
+research/specs/2026-12-05-motivation-report.md). One row per need (the 13
+engine needs): graded level + felt band (the same `felt_bands()` `mind
+status` uses), conduct share over the last 100 action-bearing ticks from
+the followthrough log (the same per-tick actions `status` prints; the log
+is the durable form of that history, where the engine trace caps at 256
+mixed entries), near-tie involvement from ambivalence onsets in the last
+100 ticks, and the narrative claim naming the need's concept with
+confidence and staleness. Summary lines: open commitments/expectations
+(the same numbers `mind goals` prints, via `goals.report()`),
+contested-margin onsets in the last 100 ticks with the near-tie count
+(|margin| < 0.01; 0.01 excluded, 0.0099 included), and the
+stated-priority correspondence line (claims within 0.001 of the 0.5 floor
+listed as at floor / uninformative, never as evidence of a stated
+priority). Read-only: owns no sidecar, mints none, writes nothing; a
+missing ambivalence sidecar renders the near-tie columns "none", and a
+fresh store reports "no motivation signals" with every row present at
+its seeded-default level. Attribution rule, stated in the module and in
+the report footer: a selection credits every need whose drive-set
+contains its action (NEED_ACTIONS first option + strength >= 0.65
+habits with this trigger whose action is one of the need's options,
+authored and formed alike; CONCEAL never need-driven), so shares are
+membership counts and need not sum to 1 — SEEK_CONTACT serves hunger,
+thirst, and loneliness alike. The reported minimum margin is the
+minimum |margin| (the closest contest), labeled as such. A need with
+no credited selection in a non-empty window reports "0 of N (0.00),
+never in window"; an empty window reports "no conduct in window". 38
+new tests in tests/test_motivation.py, all passing; full suite 1838
+passed, 1 xfailed (no home_sim directory exists in this tree, so the
+noted ordering artifact does not manifest). Round 2 (same day): critic
+FAIL round 1 fixed — a present ambivalence sidecar missing its
+`markers` key now raises ValueError (absent file stays defined
+output), habit actions are intersected with the need's NEED_ACTIONS
+options (a 0.8 loneliness->REST habit is never credited), the minimum
+margin is the minimum |margin|, and a claim missing its proposition
+raises ValueError; 15/15 reconstructed critic attack checks green
+(the original /tmp scripts were lost with /tmp and rebuilt from the
+brief) plus the engine-premise probe re-run. Round 3 (same day):
+critic FAIL round 2 fixed — the whole claim record is validated at
+one read point (`_parse_claim`: non-dict, missing field, wrong-typed
+or non-finite field all raise ValueError), the module docstring no
+longer overclaims about a missing `workspace`/`records` section, and
+the test file grew to 37 tests. Adjudication (same day, design lead):
+critic FAIL round 3 on one remaining check — a null claim record was
+silently treated as absent (`.get()` conflating missing key with
+present null). Fixed with a key-presence read so a null reaches
+`_parse_claim`, plus a regression test; the critic's round-3 attack
+script now passes 37/37 and the full suite is 1838 passed, 1 xfailed.
+Shipped by design-lead adjudication after 3 rounds. No engine,
+cartridge, or live-store change.
+
 ## 2026-12-04 — articles review, Domain 6 Social Cognition; follow-through surfacing kept; no mutation shipped
 
 Verdict UNSUPPORTED, unchanged from the V4 deep analysis (2026-11-23) and
