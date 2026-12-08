@@ -853,6 +853,374 @@ def test_init_force_wipes_sidecar_and_recovers_from_corrupt():
         "init --force must wipe a corrupt mood.json, not brick on it"
 
 
+# -- fitness: mood report instrument (mind mood, 2026-12-07) ----------------
+
+from calibos_mind.mood import format_mood_report, mood_report
+
+
+def _mood_output():
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = cli.cmd_mood(argparse.Namespace())
+    assert rc == 0, buf.getvalue()
+    return buf.getvalue()
+
+
+def _payload_bytes():
+    subject = cli._subject()
+    return json.dumps(subject.inspect(), sort_keys=True).encode("utf-8")
+
+
+def _tree_snapshot(root: Path):
+    return sorted(str(p.relative_to(root)) for p in root.rglob("*")
+                  if p.is_file())
+
+
+def _sidecar_bytes(root: Path):
+    return {str(p.relative_to(root)): p.read_bytes()
+            for p in sorted(root.rglob("*.json")) if p.is_file()}
+
+
+def _seed_mood_store(subject: CalibosSubject):
+    """Cutoff store plus a live-spike record and a dual-pressure
+    record. U carries trust only (the live-spike pressure), D carries
+    attachment + trust (both above-threshold pressures). All three at
+    the same 0.9 importance as T/C, so only the gain separates them.
+    """
+    ids = _seed_cutoff_store(subject)
+    with subject._transaction():
+        ids["U"] = subject._add(
+            "memory", "A letter that arrived too late to answer.",
+            concepts=("trust",)).id
+        ids["D"] = subject._add(
+            "memory", "The harbor light stayed on all night for us.",
+            concepts=("attachment", "trust")).id
+    tracker = subject.workspace.salience_tracker
+    for key in ("U", "D"):
+        tracker.add_importance(ids[key], 0, 0.9)
+    return ids
+
+
+def _scenario_a(subject):
+    """Residues: attachment 0.78 settled, trust 0.49 with a live fast
+    deviation (0.5). Returns (residues, fast) as the live provider
+    reads them, after driving the real tracker and staging the real
+    engine state — the honest end-to-end path, no provider override.
+    """
+    tracker = subject.workspace.mood_tracker
+    _spike_and_settle(tracker)
+    tracker.data["residues"]["trust"] = 0.49
+    tracker.save()
+    with subject._transaction():
+        st = subject.engine.state
+        st.pressures = {"attachment": 0.0, "trust": 0.5}
+        st.pressure_baselines = {"attachment": 0.0, "trust": 0.0}
+        st.concerns = {}
+    residues, fast = subject.workspace.mood_provider()
+    assert residues["attachment"] >= MOOD_THRESHOLD
+    assert residues["trust"] == 0.49
+    assert fast == {"attachment": 0.0, "trust": 0.5}
+    return residues, fast
+
+
+def test_mood_report_exact_seeded_store():
+    """Fitness: seeded store, known residues and carriers -> every
+    reported number exact. Attachment settled (fires now), trust live
+    (would-be only)."""
+    tmp = _tmp()
+    subject = _make_subject(tmp, mood_path=tmp / "mood.json")
+    ids = _seed_mood_store(subject)
+    residues = {"attachment": 0.78, "trust": 0.49}
+    fast = {"attachment": 0.0, "trust": 0.5}
+    records = list(subject.workspace.records)
+    view_ids = [r.id for r in records]
+    rep = mood_report(residues, fast, records, view_ids=view_ids)
+    assert rep["has_mood_state"] is True
+    assert rep["residues"] == residues
+    assert rep["fast_deviations"] == fast
+    assert rep["threshold"] == MOOD_THRESHOLD
+    assert rep["fast_settled"] == FAST_SETTLED
+    assert rep["above_threshold"] == ["attachment", "trust"]
+    # Boosted now: T (attachment) and D (attachment; trust is live so
+    # it does not earn), each listed once, in view order.
+    assert rep["boosted_now"] == [
+        {"id": ids["T"], "pressures": ["attachment"]},
+        {"id": ids["D"], "pressures": ["attachment"]},
+    ]
+    # Would-be: U only — the live-spike pressure appears here and not
+    # in boosted-now; T and D already fire, so they are not latent.
+    assert rep["would_be_boosted"] == [
+        {"id": ids["U"], "pressures": ["trust"]}]
+    assert rep["would_be_counts"] == {"trust": 1}
+    # Reach: attachment carriers T and D; trust carriers U and D.
+    assert rep["reach_counts"] == {"attachment": 2, "trust": 2}
+    # Reuse pin: every boosted/would-be decision matches the pure
+    # gain function on the same inputs, record by record.
+    settled_fast = {k: 0.0 for k in fast}
+    by_id = {r.id: r for r in records}
+    for record in records:
+        now = mood_residue_boost_for(record, residues, fast)
+        assert (now == MOOD_BOOST) == \
+            (record.id in {e["id"] for e in rep["boosted_now"]}), record.id
+        latent = mood_residue_boost_for(record, residues, settled_fast)
+        assert (latent == MOOD_BOOST) == \
+            (record.id in {e["id"] for e in rep["boosted_now"]}
+             | {e["id"] for e in rep["would_be_boosted"]}), record.id
+    out = format_mood_report(rep)
+    assert "    attachment: residue 0.780, fast deviation 0.000" in out, out
+    assert "    trust: residue 0.490, fast deviation 0.500" in out, out
+    assert f"    {ids['T']} (attachment)" in out, out
+    assert f"    {ids['D']} (attachment)" in out, out
+    assert f"    {ids['U']} (trust)" in out, out
+    assert "    attachment: 2" in out, out
+    assert "    trust: 2" in out, out
+    assert "boosted now (live view, +0.50 each):" in out, out
+
+
+def test_mood_report_dual_settled_pressures_listed_once():
+    """A record carrying two above-threshold settled pressures is
+    listed once, with both pressures named — flat +0.5, never scaled.
+    """
+    tmp = _tmp()
+    subject = _make_subject(tmp, mood_path=tmp / "mood.json")
+    ids = _seed_mood_store(subject)
+    residues = {"attachment": 0.78, "trust": 0.49}
+    fast = {"attachment": 0.0, "trust": 0.0}
+    records = list(subject.workspace.records)
+    rep = mood_report(residues, fast, records,
+                      view_ids=[r.id for r in records])
+    assert rep["boosted_now"] == [
+        {"id": ids["T"], "pressures": ["attachment"]},
+        {"id": ids["U"], "pressures": ["trust"]},
+        {"id": ids["D"], "pressures": ["attachment", "trust"]},
+    ]
+    assert rep["would_be_boosted"] == []
+    assert rep["would_be_counts"] == {}
+    assert rep["reach_counts"] == {"attachment": 2, "trust": 2}
+
+
+def test_mood_report_below_threshold_defined_output():
+    """Residues all below threshold: explicit line with the threshold
+    value, every section an explicit none — never a quiet zero."""
+    tmp = _tmp()
+    subject = _make_subject(tmp, mood_path=tmp / "mood.json")
+    ids = _seed_mood_store(subject)
+    rep = mood_report({"attachment": 0.10, "fear": 0.0},
+                      {"attachment": 0.0, "fear": 0.0},
+                      subject.workspace.records,
+                      view_ids=[r.id for r in subject.workspace.records])
+    assert rep["above_threshold"] == []
+    assert rep["boosted_now"] == []
+    assert rep["would_be_boosted"] == []
+    assert rep["reach_counts"] == {}
+    out = format_mood_report(rep)
+    assert "no residue above threshold (threshold 0.150)" in out, out
+    assert "boosted now: none" in out, out
+    assert "would-be boosted: none" in out, out
+    assert "would-be counts by pressure: none" in out, out
+    assert "reach: none — no residue above threshold" in out, out
+
+
+def test_mood_report_no_mood_state_defined_output():
+    """No tracker/provider configured: the report says so, never a
+    quiet zero — at the pure-function level and through the CLI on a
+    subject built without a mood path."""
+    tmp = _tmp()
+    subject = _make_subject(tmp, mood_path=tmp / "mood.json")
+    rep = mood_report(None, None, subject.workspace.records)
+    assert rep["has_mood_state"] is False
+    assert rep["boosted_now"] == []
+    assert rep["would_be_boosted"] == []
+    assert rep["reach_counts"] == {}
+    out = format_mood_report(rep)
+    assert "no mood state — no mood tracker configured" in out, out
+    # CLI level: a subject with no mood path at all.
+    plain = _make_subject(_tmp())
+    assert plain.workspace.mood_tracker is None
+    import unittest.mock as _mock
+    with _mock.patch.object(cli, "_subject", lambda provider=None: plain):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            assert cli.cmd_mood(argparse.Namespace()) == 0
+        assert "no mood state — no mood tracker configured" in \
+            buf.getvalue(), buf.getvalue()
+
+
+def test_mood_cli_end_to_end_scenario_a():
+    """The real command on conftest-redirected cli paths: driven
+    tracker + staged engine state -> the report reads the live view,
+    and the live-spike record is would-be only."""
+    subject = cli._subject()
+    ids = _seed_mood_store(subject)
+    residues, fast = _scenario_a(subject)
+    out = _mood_output()
+    assert f"attachment: residue {residues['attachment']:.3f}, " \
+        f"fast deviation 0.000" in out, out
+    assert "trust: residue 0.490, fast deviation 0.500" in out, out
+    assert f"    {ids['T']} (attachment)" in out, out
+    assert f"    {ids['D']} (attachment)" in out, out
+    assert f"    {ids['U']} (trust)" in out, out
+    assert "    attachment: 2" in out, out
+    assert "    trust: 2" in out, out
+    assert "    trust: 1" in out, out
+    # Boosted-now section must not contain the would-be record, and
+    # vice versa: split on the section headers.
+    boosted_section = out.split("boosted now")[1].split("would-be")[0]
+    wouldbe_section = out.split("would-be boosted")[1].split("reach")[0]
+    assert ids["U"] not in boosted_section, out
+    assert ids["T"] not in wouldbe_section, out
+    assert ids["D"] not in wouldbe_section, out
+    # The live view really admitted the boosted records (independent
+    # view build on the test subject, same live provider state).
+    subject.workspace.view()
+    assert ids["T"] in set(subject.workspace._last_view_ids)
+    assert ids["D"] in set(subject.workspace._last_view_ids)
+
+
+def test_mood_fresh_store_defined_output_no_sidecar():
+    """Fresh store: "no residues", no mood.json minted, no file
+    created by the report."""
+    subject = cli._subject()
+    root = Path(cli.DB).parent
+    assert not cli.MOOD.exists()
+    before_tree = _tree_snapshot(root)
+    before_payload = _payload_bytes()
+    out = _mood_output()
+    assert "no residues — no mood residue recorded yet" in out, out
+    assert not cli.MOOD.exists(), "the report minted mood.json!"
+    assert _tree_snapshot(root) == before_tree, \
+        "the report created a file on a fresh store"
+    assert _payload_bytes() == before_payload
+
+
+def test_mood_malformed_sidecar_raises_before_any_output():
+    """A corrupt mood sidecar raises ValueError before any report
+    line (the MoodTracker constructor's fail-loud contract)."""
+    cases = {
+        "not-json": "{oops",
+        "residues-not-dict": json.dumps({"residues": [1]}),
+        "residue-string": json.dumps({"residues": {"attachment": "high"}}),
+        "residue-nan": '{"residues": {"attachment": NaN}}',
+    }
+    for name, text in cases.items():
+        cli.MOOD.write_text(text, encoding="utf-8")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            with pytest.raises(ValueError):
+                cli.cmd_mood(argparse.Namespace())
+        assert buf.getvalue() == "", \
+            f"{name}: partial report printed before the raise"
+
+
+def test_mood_readonly_sweep():
+    """cmd_mood twice: byte-identical output, store payload content
+    identical, every sidecar byte-identical, no file created or
+    removed, no .tmp shadow. Scoped to payload content, per the
+    CLI-construction genome item (construction rewrites the row, so
+    mtime is out of scope)."""
+    subject = cli._subject()
+    _seed_mood_store(subject)
+    _scenario_a(subject)
+    root = Path(cli.DB).parent
+    before_payload = _payload_bytes()
+    before_tree = _tree_snapshot(root)
+    before_sidecars = _sidecar_bytes(root)
+    out1 = _mood_output()
+    out2 = _mood_output()
+    assert out1 == out2, "identical store must give byte-identical text"
+    assert _payload_bytes() == before_payload, \
+        "a read-only command wrote the store!"
+    assert _tree_snapshot(root) == before_tree, \
+        "a read-only command created or removed a file!"
+    assert _sidecar_bytes(root) == before_sidecars, \
+        "a read-only command wrote a sidecar!"
+    assert not [f for f in before_tree if f.endswith(".tmp")], \
+        "a .tmp shadow exists in the tree"
+
+
+def test_mood_dream_ticks_leave_report_and_sidecars():
+    """Dream ticks leave mood.json byte-identical and mint no files
+    outside the dream mechanism's own outputs (dreams/ fragments
+    and inbox prompts it queues); the report text is unchanged
+    (dream records carry need concepts, never pressure concepts,
+    so the gain's reach cannot move)."""
+    subject = cli._subject()
+    _seed_mood_store(subject)
+    _scenario_a(subject)
+    root = Path(cli.DB).parent
+    before_mood = cli.MOOD.read_bytes()
+    before_files = _tree_snapshot(root)
+    out1 = _mood_output()
+    subject.dream_tick()
+    subject.dream_tick()
+    assert cli.MOOD.read_bytes() == before_mood, \
+        "a dream tick wrote mood.json!"
+    new_files = [f for f in _tree_snapshot(root) if f not in before_files]
+    assert all(f.startswith("dreams/") or f.startswith("inbox/")
+               for f in new_files), new_files
+    out2 = _mood_output()
+    assert out1 == out2, "dream ticks must not move the mood report"
+
+
+def test_mood_report_deterministic():
+    """Identical scripted stores -> byte-identical report text; the
+    formatter is deterministic on the same dict."""
+    def _run_script(root: Path) -> str:
+        from conftest import redirect_all_cli_paths
+        previous = redirect_all_cli_paths(root)
+        try:
+            subject = cli._subject()
+            _seed_mood_store(subject)
+            _scenario_a(subject)
+            return _mood_output()
+        finally:
+            for name, value in previous.items():
+                setattr(cli, name, value)
+
+    a = _run_script(_tmp())
+    b = _run_script(_tmp())
+    assert a == b, (a, b)
+    rep = mood_report({"attachment": 0.78}, {"attachment": 0.0}, [])
+    assert format_mood_report(rep) == format_mood_report(rep)
+
+
+def test_mood_report_string_concepts_fail_closed():
+    """Regression guard: a record whose concepts is a bare string
+    must not match by substring ("attach" is not the pressure
+    "attachment"), and unhashable concept entries must not crash
+    the reach count."""
+    rec = _stub("x.", ("attachment",))
+    stringy = _stub("y.")
+    stringy.concepts = "attachment"
+    listy = _stub("z.")
+    listy.concepts = ["attachment", ["nested"]]
+    rep = mood_report({"attachment": 0.78}, {"attachment": 0.0},
+                      [rec, stringy, listy], view_ids=["x"])
+    assert rep["boosted_now"] == []
+    # rec counts (1) and listy counts its hashable entry (1); the bare
+    # string does NOT count (substring trap) and the unhashable entry
+    # does not crash the count.
+    assert rep["reach_counts"] == {"attachment": 2}
+    assert rep["would_be_boosted"] == []
+
+
+def test_help_lists_mood(capsys):
+    """`mind --help` lists the mood command."""
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["--help"])
+    assert exc.value.code == 0
+    assert "mood" in capsys.readouterr().out
+
+
+def test_no_shadowing_cmd_mood():
+    """Exactly one cmd_mood definition; exactly one argparse
+    registration (regression genome: shadowing definitions)."""
+    import inspect as _inspect
+    src = _inspect.getsource(cli)
+    assert src.count("def cmd_mood(") == 1
+    assert src.count('add_parser("mood"') == 1
+
+
 # -- runner -------------------------------------------------------------------
 
 if __name__ == "__main__":

@@ -51,6 +51,13 @@ Design rules (mirroring statecongruence.py):
   fast-settled clause, so it never fires (fail closed).
 - The gain only reorders the salience-ranked sort key, before dedupe
   and per-class caps run — a boosted record can never bypass either.
+- Observability (2026-12-07, ``mind mood``): the gain is view-time
+  only and leaves no trace, so the report instrument below
+  (``mood_report`` / ``format_mood_report``) makes it observable —
+  boosted-now ids in the live view, would-be-boosted ids if fast
+  deviations settled, per-pressure reach counts — as a pure read
+  over the live provider pair and the store. It mints nothing and
+  writes nothing.
 """
 from __future__ import annotations
 
@@ -142,6 +149,218 @@ def mood_residue_boost_for(record, residues, fast_deviations) -> float:
         # Concepts of an uniterable type, or unhashable entries: fail
         # closed, never a silent match.
         return 0.0
+
+
+def _concepts_of(record):
+    """The record's concepts as a set of hashable names, fail closed.
+
+    None, a non-iterable, or a bare string (whose ``in`` would match
+    substrings, not concepts) reads as no concepts. Unhashable
+    entries are skipped, never a crash.
+    """
+    concepts = getattr(record, "concepts", None)
+    if concepts is None or isinstance(concepts, str):
+        return set()
+    try:
+        items = list(concepts)
+    except TypeError:
+        return set()
+    out = set()
+    for c in items:
+        try:
+            out.add(c)
+        except TypeError:
+            continue
+    return out
+
+
+def mood_firing_pressures(record, residues, fast_deviations):
+    """The pressures earning the mood boost for this record, sorted.
+
+    Each concept is probed singly through ``mood_residue_boost_for``
+    — the firing rule is never reimplemented here, so this list and
+    the gain itself cannot drift apart. A concept naming a pressure
+    whose residue is at/above threshold with a settled fast deviation
+    earns the record its (flat, unscaled) boost.
+    """
+    firing = []
+    for concept in sorted(_concepts_of(record), key=str):
+        single_residues = {concept: residues.get(concept)
+                           if isinstance(residues, dict) else None}
+        single_fast = {concept: fast_deviations.get(concept)
+                       if isinstance(fast_deviations, dict) else None}
+        if mood_residue_boost_for(record, single_residues,
+                                  single_fast) == MOOD_BOOST:
+            firing.append(concept)
+    return firing
+
+
+def mood_report(residues, fast_deviations, records, view_ids=None):
+    """Build the mood-gain observability report dict (pure read).
+
+    ``residues``/``fast_deviations`` are the live mood provider's
+    pair (the same pair ``workspace.view()`` consumes). ``records``
+    is every record in the store; ``view_ids`` the ids in the current
+    live view, in view order. ``residues`` None means no mood state
+    at all (no tracker/provider configured) — the defined empty
+    state, never a quiet zero; an empty mapping means a tracker with
+    no residue recorded yet.
+
+    - ``boosted_now``: records in the live view receiving the +0.5
+      gain at this tick, each with the pressure(s) that earned it.
+    - ``would_be_boosted``: records that would receive the gain if
+      fast deviations settled (|dev| <= FAST_SETTLED) while residues
+      stayed as they are — the gain's *latent* reach, so records
+      already firing now are excluded, whether or not they are in the
+      live view; a live-spike record appears here and not in
+      ``boosted_now``. Every decision goes through
+      ``mood_residue_boost_for`` (settled fast deviations are faked
+      as 0.0 for keys the provider actually records; a pressure with
+      no fast entry stays unfireable, fail closed like the gain).
+    - ``reach_counts``: for each above-threshold residue, how many
+      store records carry a concept naming that pressure.
+    - ``would_be_counts``: per-pressure counts over would-be records.
+    A record carrying two firing pressures is listed once, with both
+    pressures named — the gain is flat +0.5, never scaled. No writes,
+    no clock, no RNG; identical inputs give an identical dict.
+    """
+    view_ids = tuple(view_ids) if view_ids is not None else ()
+    records = list(records)
+    by_id = {}
+    for record in records:
+        rid = getattr(record, "id", None)
+        if rid is not None:
+            by_id.setdefault(rid, record)
+    rep = {
+        "has_mood_state": residues is not None,
+        "residues": {},
+        "fast_deviations": {},
+        "threshold": MOOD_THRESHOLD,
+        "fast_settled": FAST_SETTLED,
+        "boost": MOOD_BOOST,
+        "above_threshold": [],
+        "boosted_now": [],
+        "would_be_boosted": [],
+        "would_be_counts": {},
+        "reach_counts": {},
+    }
+    if residues is None:
+        return rep
+    clean_residues = {k: float(v) for k, v in residues.items()
+                      if _is_number(v)} if isinstance(residues, dict) else {}
+    clean_fast = {k: float(v) for k, v in fast_deviations.items()
+                  if _is_number(v)} \
+        if isinstance(fast_deviations, dict) else {}
+    rep["residues"] = {k: clean_residues[k]
+                       for k in sorted(clean_residues, key=str)}
+    rep["fast_deviations"] = {k: clean_fast[k]
+                             for k in sorted(clean_fast, key=str)}
+    rep["above_threshold"] = sorted(
+        (p for p, v in clean_residues.items() if v >= MOOD_THRESHOLD),
+        key=str)
+    if not clean_residues:
+        return rep
+    # Boosted now: the live view's ids, in view order.
+    boosted_ids = set()
+    for rid in view_ids:
+        record = by_id.get(rid)
+        if record is None:
+            continue
+        firing = mood_firing_pressures(record, clean_residues, clean_fast)
+        if firing:
+            boosted_ids.add(rid)
+            rep["boosted_now"].append({"id": rid, "pressures": firing})
+    # Would-be boosted: settled fast deviations, latent only. The
+    # exclusion is gain-scoped, not view-scoped: a record outside the
+    # live view that fires now under the live fast deviations is
+    # already firing, not latent reach, so it is excluded too (critic
+    # round 1, 2026-12-07: the shipped exclusion covered only records
+    # already listed in boosted_now).
+    settled_fast = {k: 0.0 for k in clean_fast}
+    for record in records:
+        rid = getattr(record, "id", None)
+        if rid is None or rid in boosted_ids:
+            continue
+        if mood_firing_pressures(record, clean_residues, clean_fast):
+            continue
+        firing = mood_firing_pressures(record, clean_residues, settled_fast)
+        if firing:
+            rep["would_be_boosted"].append({"id": rid, "pressures": firing})
+    for entry in rep["would_be_boosted"]:
+        for pressure in entry["pressures"]:
+            rep["would_be_counts"][pressure] = \
+                rep["would_be_counts"].get(pressure, 0) + 1
+    rep["would_be_counts"] = {k: rep["would_be_counts"][k]
+                              for k in sorted(rep["would_be_counts"],
+                                              key=str)}
+    # Reach: store records carrying a concept naming each
+    # above-threshold pressure.
+    for pressure in rep["above_threshold"]:
+        rep["reach_counts"][pressure] = sum(
+            1 for record in records
+            if pressure in _concepts_of(record))
+    return rep
+
+
+def format_mood_report(rep: dict) -> str:
+    """Render a mood report dict as deterministic text.
+
+    Deterministic: identical dicts give byte-identical text. Empty
+    states are explicit lines, never quiet zeros: no mood state, no
+    residues, no residue above threshold, no boosted records, no
+    would-be records, no reach.
+    """
+    lines = ["mood — read-only"]
+    if not rep["has_mood_state"]:
+        lines.append("  no mood state — no mood tracker configured")
+        return "\n".join(lines) + "\n"
+    if not rep["residues"]:
+        lines.append("  no residues — no mood residue recorded yet")
+        return "\n".join(lines) + "\n"
+    lines.append(f"  mood state (threshold {rep['threshold']:.3f}, "
+                 f"fast settled |dev| <= {rep['fast_settled']:.3f}):")
+    keys = sorted(set(rep["residues"]) | set(rep["fast_deviations"]),
+                  key=str)
+    for key in keys:
+        residue = rep["residues"].get(key)
+        fast = rep["fast_deviations"].get(key)
+        residue_text = f"{residue:.3f}" if residue is not None else "(none)"
+        fast_text = f"{fast:.3f}" if fast is not None else "(no record)"
+        lines.append(f"    {key}: residue {residue_text}, "
+                     f"fast deviation {fast_text}")
+    if not rep["above_threshold"]:
+        lines.append(f"  no residue above threshold "
+                     f"(threshold {rep['threshold']:.3f})")
+    if rep["boosted_now"]:
+        lines.append(f"  boosted now (live view, "
+                     f"+{rep['boost']:.2f} each):")
+        for entry in rep["boosted_now"]:
+            lines.append(f"    {entry['id']} "
+                         f"({', '.join(entry['pressures'])})")
+    else:
+        lines.append("  boosted now: none")
+    if rep["would_be_boosted"]:
+        lines.append("  would-be boosted if fast deviations settled:")
+        for entry in rep["would_be_boosted"]:
+            lines.append(f"    {entry['id']} "
+                         f"({', '.join(entry['pressures'])})")
+    else:
+        lines.append("  would-be boosted: none")
+    if rep["would_be_counts"]:
+        lines.append("  would-be counts by pressure:")
+        for pressure in sorted(rep["would_be_counts"], key=str):
+            lines.append(f"    {pressure}: "
+                         f"{rep['would_be_counts'][pressure]}")
+    else:
+        lines.append("  would-be counts by pressure: none")
+    if rep["reach_counts"]:
+        lines.append("  reach (store records carrying a concept naming "
+                     "an above-threshold pressure):")
+        for pressure in sorted(rep["reach_counts"], key=str):
+            lines.append(f"    {pressure}: {rep['reach_counts'][pressure]}")
+    else:
+        lines.append("  reach: none — no residue above threshold")
+    return "\n".join(lines) + "\n"
 
 
 class MoodTracker:

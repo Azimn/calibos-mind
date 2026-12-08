@@ -41,6 +41,7 @@ indefinitely. Quick reference:
     mind access                           access report: view composition, available vs unavailable, view shows N of M (read-only)
     mind conflicts [--all]               contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)
     mind motivation                        motivation report: per-need level/felt band, conduct share, near-tie involvement, narrative claims (read-only)
+    mind mood                              mood-gain observability report: live residues and fast deviations, boosted-now ids in the live view, would-be-boosted ids if fast deviations settled, per-pressure reach counts (read-only)
     mind consolidate [--list]          dry-run consolidation scan (read-only); dedup/supersede/flag proposals to journal
     mind consolidate --accept <id>...  accept proposal(s): archive losers with written reasons
     mind consolidate --reject <id> --reason "..."
@@ -2351,6 +2352,47 @@ def cmd_motivation(args):
     return 0
 
 
+def cmd_mood(args):
+    """Mood-gain observability report (Domain 9/10): the live mood
+    residues and fast deviations, the record ids in the current live
+    view receiving the +0.5 mood boost, the ids that would receive it
+    if fast deviations settled, and per-pressure reach counts into
+    the store.
+
+    Read-only: mood_report() is a pure read of the live provider
+    pair plus the store records and the live view, and the report
+    dict is built in full before anything is printed, so a malformed
+    sidecar raises before any partial report (the MoodTracker
+    constructor fails loud at _subject() time, before a line is
+    printed). Never writes the store or any sidecar, mints none on a
+    fresh store, and owns no sidecar of its own — this command owns
+    no state, so any write would be a defect. No mood tracker
+    configured renders "no mood state"; a tracker with no residues
+    renders "no residues"; residues all below threshold render "no
+    residue above threshold" with the threshold value — never a
+    quiet zero. The live view is built to find boosted-now ids; view
+    construction is itself read-only (in-memory side-channels only).
+    """
+    from .mood import format_mood_report, mood_report
+    subject = _subject()
+    ws = subject.workspace
+    tracker = getattr(ws, "mood_tracker", None)
+    if tracker is None:
+        rep = mood_report(None, None, ws.records, view_ids=())
+    else:
+        provider = ws.mood_provider
+        state = provider() if provider is not None else None
+        if isinstance(state, tuple) and len(state) == 2:
+            residues, fast = state
+        else:
+            residues, fast = {}, {}
+        ws.view()
+        rep = mood_report(residues, fast, ws.records,
+                          view_ids=ws._last_view_ids)
+    print(format_mood_report(rep), end="")
+    return 0
+
+
 def cmd_predictions(args):
     """Prediction-error report (Domain 21): the engine's own surprise, observed.
 
@@ -3080,6 +3122,9 @@ def main(argv=None):
 
     p = sub.add_parser("motivation", help="motivation report: per-need level/felt band, conduct share over the last 100 action-bearing ticks, near-tie involvement, narrative claims with staleness (read-only)")
     p.set_defaults(func=cmd_motivation)
+
+    p = sub.add_parser("mood", help="mood-gain observability report: live residues and fast deviations, boosted-now ids in the live view, would-be-boosted ids if fast deviations settled, per-pressure reach counts (read-only)")
+    p.set_defaults(func=cmd_mood)
 
     p = sub.add_parser("predictions", help="prediction-error traces: counts, trace rate over the last 100 prediction-carrying events, recent + largest errors (read-only)")
     p.set_defaults(func=cmd_predictions)

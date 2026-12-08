@@ -11,6 +11,50 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-07 — articles review, Domain 9 Unconscious carryover; `mind mood` report instrument shipped
+
+`mood_report()` / `format_mood_report()` in `calibos_mind/mood.py` +
+`mind mood` CLI command (spec:
+research/specs/2026-12-07-mood-gain-observability.md). Makes the
+mood-residue retrieval gain observable: the live residues and fast
+deviations from the same provider pair `workspace.view()` consumes,
+the record ids in the current live view receiving the +0.5 boost with
+the pressure that earned each, the ids that would receive it if fast
+deviations settled (the gain's latent reach — records already firing
+now are excluded, so a live-spike record appears here and not in
+boosted-now), per-pressure would-be counts, and per-pressure reach
+counts (store records carrying a concept naming each above-threshold
+pressure). Every boost decision goes through the existing pure
+function `mood_residue_boost_for` — including a per-concept single
+probe to name the earning pressure(s), so the report and the gain
+cannot drift apart; the firing rule is never reimplemented. A record
+carrying two firing pressures is listed once, with both pressures
+named. Read-only: owns no sidecar, mints none, writes nothing; the
+report dict is built in full before anything is printed, so a
+malformed sidecar raises ValueError before any report line (the
+MoodTracker constructor's fail-loud contract). Defined empty states:
+no tracker configured -> "no mood state", a tracker with no residues
+-> "no residues", residues all below threshold -> "no residue above
+threshold" with the threshold value — never a quiet zero. 13 new
+tests in tests/test_mood.py (46 total in the file, all passing);
+full suite run separately.
+
+Correction (critic round 1, same day): the shipped would-be
+exclusion was view-scoped — it dropped only records already listed
+in `boosted_now`, so a record outside the live view that fired now
+under the live fast deviations still landed in `would_be_boosted`
+with its pressure counted in `would_be_counts`, overstating the
+latent reach. The loop now excludes every record firing under the
+live (residues, fast) pair, probed through the same
+`mood_firing_pressures` gain rule, so the exclusion is gain-scoped
+over the whole store. Two critic attack tests in
+tests/adversarial/test_critic_mood_report_r1.py pin the corrected
+behavior (out-of-view record firing now excluded; latent invariant
+over a mixed view); the other three critic tests are regression
+guards for the verified round-1 passes. All 13 builder tests
+unaffected (in them every record is in the view, so the two scopes
+coincide).
+
 ## 2026-12-05 — articles review, Domain 7 Motivation; `mind motivation` report instrument shipped
 
 New module `calibos_mind/motivation.py` + `mind motivation` CLI command (spec:
