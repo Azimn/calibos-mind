@@ -11,6 +11,151 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-08 — articles review, Domain 10 Affect and emotion, cycle 3; affect-gain firing ledger (`gain_firings.json` + `mind gains`) shipped
+
+New module `calibos_mind/gains.py` + `mind gains` CLI command (spec:
+research/specs/spec-gain-firings-ledger-2026-12-08.md). The ledger
+records, per waking tick on which >= 1 admitted record carries a
+gain, the tick, the admitted records that fired with which gain(s)
+(state-congruent / mood-residue, one entry naming both when both
+fire), and — as context — the per-gain count of boosted records in
+the ranked set that were NOT admitted. `mind gains` reports total
+firings per gain, most recent firings (tick, record id, gain),
+firings-per-100-ticks rate, near-miss totals, and the current
+would-be counts (records that would fire if fast deviations settled,
+as `mind mood` reports them). Wiring: `GAINS` path constant in
+cli.py + conftest REDIRECTED/_FILENAMES (sidecar guard covers it),
+`init --force` wipe, `.gitignore` entry for the sidecar (the `*.tmp`
+shadow was already covered by the blanket rule; verified with `git
+check-ignore`). No changes to `workspace.view()` or to either gain
+function; every boost decision goes through
+`state_congruent_boost_for` / `mood_residue_boost_for`, so the ledger
+and the gains cannot drift apart. Engine + cartridge byte-identical.
+
+Two spec points, nailed down in the build (critic: see the module
+docstring, which states both):
+- The near-miss-only fitness case vs the hard constraint. The spec's
+  hard constraint ("write ONLY when >= 1 admitted record carries a
+  gain") governs the _run_tick call site: quiet ticks and
+  near-miss-only ticks write nothing and mint no sidecar (pinned by
+  test_near_miss_only_tick_writes_nothing). `observe()` itself is
+  ungated and records whatever it is given, so the fitness case
+  ("boosted records none admitted: ledger records the near-miss count
+  per gain and zero admitted firings") is satisfied and tested at the
+  observe level (test_observe_empty_firings_records_near_miss). If
+  the design lead wants near-miss-only ticks to write, that is a
+  one-line gate change, not a redesign.
+- Timing. CORRECTED in critic round 2 (below): the ledger hook runs
+  at the END of `_run_tick`, after the recurrence block (so a quiet
+  tick's explicitly built view is the one observed), but the gains are
+  re-derived with the provider values the OBSERVED view ranked on —
+  the pre-heartbeat snapshot when the observed view is the
+  heartbeat's own, the live post-update providers when the
+  familiarity/recurrence block rebuilt the view. The probe also found
+  the tick mints an interoception body record for a pressing need
+  (felt hunger 0.75 -> a hunger-concept body record): it carries the
+  state-congruent boost but ranks below the fillers, so it is a
+  genuine near-miss, and the tick tests pin it as one.
+  Seeding note from the probe: hunger is NOT in LOW_IS_BAD, so a felt
+  0.25 reads level 0 after the tick's update; the stable pressing
+  seed is felt 0.75 with actual hunger staged at 0.75.
+
+Report addition (flagged, additive): the spec's report list is
+totals / recent / rate / would-be; `mind gains` also renders the
+near-miss totals, since that is half the data the ledger exists to
+record. Strike it if unwanted; it is one rendered line.
+
+55 new tests in tests/test_gains.py (all passing). Full suite green:
+1911 passed, 1 xfailed (second run; the first run caught one
+failure — `test_redirect_set_mirrors_conftest` — because
+`calibos_mind/removal_test.py` keeps its own REDIRECTED/_FILENAMES
+mirror of conftest's set, and it needed the same GAINS entry; fixed
+there, no other change).
+
+Critic round 2 (same day) FAILED the round-1 build on one concrete
+defect and it is fixed here, no spec change: the hook re-derived both
+gains with post-update providers while the view it observed may have
+been ranked pre-update. On a tick where the heartbeat thinks and no
+transaction intervenes between the heartbeat and the familiarity
+block, the ledger observed the heartbeat's view directly and logged a
+firing for a record that carried no gain when that view ranked it —
+the spec's own revert signal verbatim ("a logged id that a hand
+check shows carried no gain at that tick"). Fix: `_run_tick` now
+snapshots both providers before the heartbeat
+(`_gain_provider_values`, plain-data copies) and records whether the
+familiarity/recurrence blocks rebuilt the view after the heartbeat
+(`_g_view_rebuilt`); the hook re-derives with the snapshot when the
+observed view is the heartbeat's own, and reads the providers live
+(post-update) when the view was rebuilt — the rebuild ranked on
+post-update values, so that branch is unchanged in effect. Same
+treatment for the mood provider: residues are constant during the
+heartbeat, so the snapshot is exact for the mood threshold; the
+demonstrable mood case is the miss direction (a residue just above
+threshold with a settled fast deviation fires at view time but the
+update decays it below threshold, so post-update derivation would
+miss the firing entirely). Residual, documented in the code and the
+gains.py docstring: fast deviations track live engine pressures and
+can move inside the heartbeat's event steps, so the snapshot holds
+them at their heartbeat-start reading; a pressure crossing the
+FAST_SETTLED boundary between heartbeat start and the view build
+inside think() would still misattribute the mood gain by one tick.
+3 new builder regression tests in tests/test_gains.py
+(test_ledger_ignores_post_update_crossing_on_heartbeat_view,
+test_rebuilt_view_uses_post_update_providers,
+test_ledger_logs_mood_firing_decayed_by_update); the critic battery
+tests/adversarial/test_critic_gains_r1.py now passes 5/5. 58 builder
+tests. Full suite green: 1919 passed, 1 xfailed (round 1 was 1911
+passed, 1 xfailed; the +8 is the 3 new builder tests and the 5 critic
+tests). No changes to
+workspace.view() or to either gain function; engine + cartridge
+byte-identical.
+
+Critic round 3 (same day, final round) FAILED the round-2 build on
+three concrete defects and they are fixed here, under the spec
+amendment the design lead added the same day (the amendment, in the
+spec's Design constraints, authorizes a minimal read-only
+side-channel on `workspace.view()` in the established
+`_last_view_ids` / `_last_near_miss_ids` pattern; any view() change
+beyond the side-channel recording is out of scope): (A2) the
+pre-heartbeat snapshot could not be exact for fast deviations, which
+move inside the heartbeat's event steps — a pressure crossing the
+FAST_SETTLED boundary between heartbeat start and the view build
+inside think() logged a firing for a record unsettled at view time
+(the spec's revert signal verbatim); (A3) the mirror — a pressure
+settling inside the heartbeat was missed entirely; (B2) the
+near-miss set re-derived over the hook-time store counted a thought
+minted after the view was built, although no view ever ranked it.
+Fix: `view()` now records the provider values it already read during
+that build (felt levels, mood residues, fast deviations, as
+plain-data copies — a provider may hand back a live reference, and
+the post-heartbeat tracker updates would rewrite it) and the ranked
+record-id set (`_last_ranked_ids`, pre-dedupe/pre-cap rank order)
+into side-channel attributes, set on every view() call including
+the early return and the recency fallback (which record no gain
+explicitly, never stale values). The hook reads the observed view's
+side-channel instead of any re-derivation, and
+`derive_tick_gains` takes the ranked set as an optional
+`ranked_ids` (None keeps the old unit-call behavior: every store
+record a candidate). The pre-heartbeat snapshot call is retained —
+the round-2 battery pins the snapshot + view provider-call sequence
+as a premise, and the read is side-effect-free — but the hook no
+longer consumes it, and `_g_view_rebuilt` is gone. One judgment
+call, flagged: the near-miss is counted over the full ranked set
+(`_last_ranked_ids`), NOT over the existing `_last_near_miss_ids`,
+which covers only the familiarity window (ranked[:32]) while the
+spec defines near-miss over the ranked set and the round-2 battery's
+own genuine count is computed over the full existing set; a boosted
+record ranked past the window is a genuine near-miss and must
+count. 4 new builder regression tests in tests/test_gains.py
+(test_derive_ranked_ids_bound_near_miss,
+test_ledger_ignores_mood_crossing_inside_heartbeat,
+test_ledger_logs_mood_settling_inside_heartbeat,
+test_ledger_ignores_post_view_mint_in_near_miss); the critic
+batteries tests/adversarial/test_critic_gains_r1.py (5/5) and
+test_critic_gains_r2.py (4/4) now pass in full. 62 builder tests.
+No changes to the ranking, to what view() returns, or to either gain
+function; engine + cartridge byte-identical.
+
 ## 2026-12-07 — articles review, Domain 9 Unconscious carryover; `mind mood` report instrument shipped
 
 `mood_report()` / `format_mood_report()` in `calibos_mind/mood.py` +

@@ -292,6 +292,25 @@ class CalibosWorkspace(SubjectiveWorkspace):
     # _last_view_ids; read synchronously by cli._run_tick right after the
     # waking heartbeat. Set on every view() call.
     _last_near_miss_ids: tuple = ()
+    # Transient affect-gain side-channel (in-memory only, never
+    # persisted; Domain 10, 2026-12-08, critic round 3): the provider
+    # values the most recently built view actually ranked on — felt
+    # levels, mood residues, fast deviations — plus the ranked
+    # record-id set in rank order. Same side-channel pattern as
+    # _last_view_ids; read synchronously by cli._run_tick right after
+    # the waking heartbeat. The values are plain-data copies taken at
+    # view-build time: _live_mood hands back the mood tracker's live
+    # residues dict, and the post-heartbeat mood update mutates
+    # residues in place, so an uncopied reference would be rewritten
+    # before the hook reads it. Set on every view() call, including
+    # the early return (no ranking happened there, so the providers
+    # read as no gain and the ranked set is empty). Class-level
+    # defaults, like _last_view_ids, so a _restore'd fresh instance
+    # falls back to "no view built" instead of raising AttributeError.
+    _last_view_felt_levels = None
+    _last_view_mood_residues = None
+    _last_view_mood_fast = None
+    _last_ranked_ids: tuple = ()
     # Callable returning the set of currently-unresolved link keys (see
     # calibos_mind/unresolved.py). Attached by CalibosSubject from live engine
     # state so the Zeigarnik boost intersects links against what is actually
@@ -377,6 +396,12 @@ class CalibosWorkspace(SubjectiveWorkspace):
             # No ranking happened, so nothing can near-miss: pinned records
             # are always admitted and the rest were never ranked.
             self._last_near_miss_ids = ()
+            # Affect-gain side-channel: no providers were read and
+            # nothing was ranked, so the view ranked on no gain.
+            self._last_view_felt_levels = None
+            self._last_view_mood_residues = None
+            self._last_view_mood_fast = None
+            self._last_ranked_ids = ()
             return _view_with_ids(
                 tuple(self._view_experience(r) for r in pinned[:VIEW_LIMIT]),
                 ids)
@@ -399,6 +424,23 @@ class CalibosWorkspace(SubjectiveWorkspace):
                 mood_residues, mood_fast = mood_state
             else:
                 mood_residues, mood_fast = None, None
+            # Affect-gain side-channel (Domain 10, critic round 3):
+            # record the provider values THIS view ranked on, as
+            # plain-data copies — a provider may hand back a live
+            # reference (the mood tracker's residues dict), and the
+            # post-heartbeat tracker updates would rewrite it before
+            # the ledger hook reads it. A malformed value is recorded
+            # exactly as read; the gain functions are malformed-safe,
+            # so it still reads as no gain downstream.
+            self._last_view_felt_levels = (
+                dict(felt_levels) if isinstance(felt_levels, dict)
+                else felt_levels)
+            self._last_view_mood_residues = (
+                dict(mood_residues) if isinstance(mood_residues, dict)
+                else mood_residues)
+            self._last_view_mood_fast = (
+                dict(mood_fast) if isinstance(mood_fast, dict)
+                else mood_fast)
             # Contradiction-flag surfacing (Domain 24): read once per
             # view, like the mood state above. A malformed provider
             # return reads as no flagged records — the gain function
@@ -445,6 +487,22 @@ class CalibosWorkspace(SubjectiveWorkspace):
             # The familiarity nudge feeds the salience-ranked sort key only;
             # recency-fallback views are unchanged.
             ranked = sorted(rest, key=lambda r: r.tick, reverse=True)
+            # Affect-gain side-channel: the recency fallback reads no
+            # providers and applies no gain, so the view ranked on no
+            # gain — recorded explicitly, never left stale from an
+            # earlier salience-ranked view.
+            self._last_view_felt_levels = None
+            self._last_view_mood_residues = None
+            self._last_view_mood_fast = None
+
+        # Affect-gain side-channel: the ranked record-id set, in rank
+        # order — the set the ledger's near-miss is counted over. The
+        # ranked set is the pre-dedupe, pre-cap list: dedupe-losers
+        # and cap-excluded records were ranked and lost the admission
+        # race, so they can near-miss; pinned records were never
+        # ranked (always admitted) and records minted after this build
+        # were never ranked either, so neither can near-miss.
+        self._last_ranked_ids = tuple(r.id for r in ranked)
 
         deduped = self._dedupe(ranked)
         admitted = self._fill_capped(deduped, room)

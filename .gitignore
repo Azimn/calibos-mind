@@ -105,6 +105,12 @@ social_anchors.json
 # rule lives in calibos_mind/recurrence.py, which IS tracked; only
 # the per-run admission histories stay private.
 recurrence.json
+# Affect-gain firing ledger (2026-12-08): per-tick admitted firings
+# of the state-congruent and mood-residue retrieval gains, plus
+# near-miss counts. Private metacognitive state, local-only like
+# salience.json — the ledger rule lives in calibos_mind/gains.py,
+# which IS tracked; only the per-run firing rows stay private.
+gain_firings.json
 
 # Carrying-list ablation (2026-10-05): fixed assignment salt and append-only
 # arm log. Private experiment runtime state, local-only like provenance.json

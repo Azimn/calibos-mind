@@ -83,6 +83,7 @@ SOCIAL_ANCHORS = BASE / "social_anchors.json"
 EXPECTATIONS = BASE / "expectations.json"
 PREDICTION_ERRORS = BASE / "prediction_errors.json"
 MOOD = BASE / "mood.json"
+GAINS = BASE / "gain_firings.json"
 PERSONALITY_DRIFT = BASE / "personality-drift.json"
 GOALS = BASE / "goals.json"
 FOLLOWTHROUGH = BASE / "followthrough.json"
@@ -199,6 +200,7 @@ def _init_wipe_targets():
         ("EXPECTATIONS", EXPECTATIONS, False),
         ("PREDICTION_ERRORS", PREDICTION_ERRORS, False),
         ("MOOD", MOOD, False),
+        ("GAINS", GAINS, False),
         ("PERSONALITY_DRIFT", PERSONALITY_DRIFT, False),
         ("GOALS", GOALS, False),
         ("FOLLOWTHROUGH", FOLLOWTHROUGH, False),
@@ -378,6 +380,13 @@ def cmd_init(args):
     # brick --force before the wipe ran.
     if MOOD.exists():
         MOOD.unlink()
+    # Affect-gain firing ledger (2026-12-08): stale firing rows must
+    # never attach to a reseeded incarnation's ticks (same bug class as
+    # the salience/familiarity resets above). Wiped BEFORE construction:
+    # the tracker fails loud on a corrupt sidecar, which would otherwise
+    # brick --force before the wipe ran.
+    if GAINS.exists():
+        GAINS.unlink()
     # Conduct-drift sidecar (2026-11-09): stale lifetime/window counts
     # must never attach to a reseeded incarnation's ticks (same bug
     # class as the salience/familiarity resets above). Wiped BEFORE
@@ -486,6 +495,34 @@ def cmd_note(args):
     return 0
 
 
+def _gain_provider_values(ws):
+    """Read the affect-gain providers as plain-data snapshots.
+
+    Returns (felt_levels, residues, fast_deviations) exactly as
+    workspace.view() reads them: None where a provider is absent, a
+    malformed (residues, fast_deviations) pair reading as no mood
+    state — the gain functions define both as zero gain, never a
+    silent default. Each mapping is copied, so a provider returning
+    a live reference can never let a later tracker update rewrite
+    the snapshot. No writes, no clock, no RNG.
+    """
+    felt_provider = getattr(ws, "felt_levels_provider", None)
+    felt = felt_provider() if felt_provider is not None else None
+    if isinstance(felt, dict):
+        felt = dict(felt)
+    mood_provider = getattr(ws, "mood_provider", None)
+    mood_state = mood_provider() if mood_provider is not None else None
+    if isinstance(mood_state, tuple) and len(mood_state) == 2:
+        residues, fast = mood_state
+        if isinstance(residues, dict):
+            residues = dict(residues)
+        if isinstance(fast, dict):
+            fast = dict(fast)
+    else:
+        residues, fast = None, None
+    return felt, residues, fast
+
+
 def _run_tick(subject):
     # Lost-latch recovery (domain 28, 2026-11-21): an authored habit at
     # exactly the demoted strength whose sidecar entry says demoted:
@@ -560,6 +597,17 @@ def _run_tick(subject):
     # read-only commands never tick, so neither can write the sidecar.
     from .recurrence import RecurrenceTracker
     rtracker = RecurrenceTracker(RECURRENCE)
+    # Affect-gain firing ledger (domain 10, 2026-12-08): the tracker is
+    # constructed here, before the heartbeat, so a corrupt sidecar fails
+    # loudly before the tick runs (fail-closed, same precedent as
+    # mood/interoception/personality/goals/followthrough/stakes/
+    # recurrence), never silently resets. It is fed after the tick,
+    # below, at the recurrence hook — after the familiarity/recurrence
+    # blocks have guaranteed this tick's view exists in _last_view_ids.
+    # Waking ticks only — _run_tick never serves dream ticks, and
+    # read-only commands never tick, so neither can write the sidecar.
+    from .gains import GainLedger, derive_tick_gains
+    gledger = GainLedger(GAINS)
     # Host-layer feeder (2026-10-08): slow tick-count rhythm of the frozen
     # engine's food/drink events — waking ticks only. Enqueued before the
     # heartbeat so the tick consumes them as external events; the engine's
@@ -567,6 +615,22 @@ def _run_tick(subject):
     # (dream_tick() does not come through here) or read-only commands.
     from . import feeder as _feeder
     _feeder.maybe_feed(subject)
+    # Affect-gain firing ledger (domain 10, 2026-12-08, critic round 3):
+    # snapshot the affect providers BEFORE the heartbeat. RETAINED but
+    # no longer consumed by the hook: the round-2 critic battery pins
+    # the provider-call sequence (snapshot + the view inside think())
+    # as a premise, and the snapshot is a side-effect-free read, so it
+    # stays. The hook's source of truth is now the observed view's own
+    # side-channel (workspace._last_view_* / _last_ranked_ids): the
+    # snapshot cannot be exact for fast deviations, which move inside
+    # the heartbeat's event steps — a pressure crossing the
+    # FAST_SETTLED boundary between heartbeat start and the view build
+    # inside think() misattributed the mood gain by one tick in both
+    # directions (critic round 2, A2/A3) — and the hook-time store
+    # cannot be the near-miss set, since a thought minted after the
+    # view was built was never ranked (critic round 2, B2).
+    _gfelt_pre, _gresidues_pre, _gfast_pre = _gain_provider_values(
+        subject.workspace)
     result = subject.heartbeat()
     # Conduct-drift feed: record the tick's chosen action. A tick with
     # no chosen action records nothing (observe returns False); a missed
@@ -868,6 +932,46 @@ def _run_tick(subject):
         _rws.view()
     if rtracker.observe(_rws._last_view_ids, result["tick"]):
         rtracker.save()
+    # Affect-gain firing ledger (domain 10, 2026-12-08, critic round 3):
+    # re-derive both affect gains for this waking tick's admitted view
+    # from the OBSERVED view's own side-channel — the provider values
+    # view() read during that build (felt levels, mood residues, fast
+    # deviations, as plain-data copies) and the ranked record-id set —
+    # never from the hook-time providers or the hook-time store. The
+    # pre-heartbeat snapshot (round 2) cannot be exact for fast
+    # deviations, which move inside the heartbeat's event steps: a
+    # pressure crossing the FAST_SETTLED boundary between heartbeat
+    # start and the view build inside think() misattributed the mood
+    # gain by one tick in both directions (critic round 2, A2/A3).
+    # And the near-miss set cannot be re-derived over the hook-time
+    # store: a thought minted after the view was built was never
+    # ranked, so it is not a near-miss (critic round 2, B2). The
+    # side-channel is set on every view() call, so it is always the
+    # observed view's own — the heartbeat's, or the
+    # familiarity/recurrence rebuild's (a quiet tick's rebuilt view
+    # ranked on the post-update values, which its side-channel
+    # carries). No change to the ranking, to what view() returns, or
+    # to either gain function. Placed here — after the recurrence
+    # block — so a quiet tick's explicitly built view is the one
+    # observed, and the ids are this tick's admissions, not a stale
+    # side-channel. The ledger writes ONLY when >= 1 admitted record
+    # carries a gain: quiet ticks (and near-miss-only ticks) write
+    # nothing and mint no sidecar. Waking ticks only — _run_tick never
+    # serves dream ticks, and read-only commands never tick, so neither
+    # can touch the sidecar.
+    _gws = subject.workspace
+    from .consolidate import excluded_ids
+    _garchived = (excluded_ids(_gws.availability_path)
+                  if getattr(_gws, "availability_path", None)
+                  else frozenset())
+    _gfirings, _gnear_miss = derive_tick_gains(
+        _gws.records, _gws._last_view_ids, _garchived,
+        _gws._last_view_felt_levels, _gws._last_view_mood_residues,
+        _gws._last_view_mood_fast,
+        ranked_ids=_gws._last_ranked_ids)
+    if _gfirings:
+        gledger.observe(result["tick"], _gfirings, _gnear_miss)
+        gledger.save()
     state = subject.inspect()
     new = state["trace"][before:]
     triggers = [t["trigger"]["kind"] for t in new if t["kind"] == "cognition_trigger"]
@@ -2393,6 +2497,52 @@ def cmd_mood(args):
     return 0
 
 
+def cmd_gains(args):
+    """Affect-gain firing ledger report (Domain 10): total firings per
+    gain, most recent firings (tick, record id, gain), firings-per-
+    100-ticks rate, near-miss totals, and the current would-be counts
+    (records that would fire if fast deviations settled, as `mind
+    mood` reports them).
+
+    Read-only: gains_report() is a pure read of the ledger sidecar
+    plus the mood report, and the report dict is built in full before
+    anything is printed, so a malformed sidecar raises before any
+    partial report (the GainLedger constructor fails loud here, before
+    a line is printed). Never writes the store or any sidecar, mints
+    none on a fresh store, and owns no writes of its own — the ledger
+    is written only from the waking-tick path. No ledger renders "no
+    ledger — no gain firings recorded yet"; no ticks elapsed renders
+    the rate undefined — never a quiet zero. The live view is built to
+    find the mood would-be counts, as `mind mood` does; view
+    construction is itself read-only (in-memory side-channels only).
+    """
+    from .gains import GainLedger, format_gains_report, gains_report
+    from .mood import mood_report
+    subject = _subject()
+    ws = subject.workspace
+    # No sidecar yet is the defined empty state, never a quiet zero —
+    # and constructing the ledger must not mint one. A present but
+    # corrupt sidecar still fails loud here (GainLedger raises) before
+    # any report line.
+    ledger = GainLedger(GAINS) if GAINS.exists() else None
+    tracker = getattr(ws, "mood_tracker", None)
+    if tracker is None:
+        mood_rep = mood_report(None, None, ws.records, view_ids=())
+    else:
+        provider = ws.mood_provider
+        state = provider() if provider is not None else None
+        if isinstance(state, tuple) and len(state) == 2:
+            residues, fast = state
+        else:
+            residues, fast = {}, {}
+        ws.view()
+        mood_rep = mood_report(residues, fast, ws.records,
+                               view_ids=ws._last_view_ids)
+    rep = gains_report(ledger, mood_rep, subject.engine.state.tick)
+    print(format_gains_report(rep), end="")
+    return 0
+
+
 def cmd_predictions(args):
     """Prediction-error report (Domain 21): the engine's own surprise, observed.
 
@@ -3125,6 +3275,9 @@ def main(argv=None):
 
     p = sub.add_parser("mood", help="mood-gain observability report: live residues and fast deviations, boosted-now ids in the live view, would-be-boosted ids if fast deviations settled, per-pressure reach counts (read-only)")
     p.set_defaults(func=cmd_mood)
+
+    p = sub.add_parser("gains", help="affect-gain firing ledger: total firings per gain, most recent firings, firings-per-100-ticks rate, near-miss totals, current would-be counts (read-only)")
+    p.set_defaults(func=cmd_gains)
 
     p = sub.add_parser("predictions", help="prediction-error traces: counts, trace rate over the last 100 prediction-carrying events, recent + largest errors (read-only)")
     p.set_defaults(func=cmd_predictions)
