@@ -42,6 +42,7 @@ indefinitely. Quick reference:
     mind conflicts [--all]               contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)
     mind motivation                        motivation report: per-need level/felt band, conduct share, near-tie involvement, narrative claims (read-only)
     mind mood                              mood-gain observability report: live residues and fast deviations, boosted-now ids in the live view, would-be-boosted ids if fast deviations settled, per-pressure reach counts (read-only)
+    mind sensorium                         sensorium report: live channel values vs defaults, per-tick need deltas from the engine's _apply_sensorium, frozen-vs-varied verdicts, location (read-only)
     mind consolidate [--list]          dry-run consolidation scan (read-only); dedup/supersede/flag proposals to journal
     mind consolidate --accept <id>...  accept proposal(s): archive losers with written reasons
     mind consolidate --reject <id> --reason "..."
@@ -2543,6 +2544,33 @@ def cmd_gains(args):
     return 0
 
 
+def cmd_sensorium(args):
+    """Sensorium report (Domain 11, Embodiment): the live sensorium
+    channel values against their DEFAULT_SENSORIUM defaults, the
+    per-tick need deltas at the live values computed from the
+    engine's own `_apply_sensorium` formula and the cartridge's
+    `sensory_sensitivity`, a frozen-vs-varied verdict per channel,
+    and location.
+
+    Read-only: sensorium_report() is a pure read of one inspect()
+    snapshot plus the cartridge sensitivities, and the report dict
+    is built in full before anything is printed, so a malformed
+    store raises before any partial report. Never writes the store
+    or any sidecar, mints none on a fresh store, and owns no sidecar
+    of its own — this command owns no state, so any write would be
+    a defect. Channels with no per-tick need wiring (light,
+    social_presence) render "unwired", never a zero delta;
+    location `unknown` renders "never set" — never a quiet zero.
+    """
+    from .sensorium import format_sensorium_report, sensorium_report
+    subject = _subject()
+    state = subject.inspect()
+    rep = sensorium_report(
+        state, subject.engine.cartridge.sensory_sensitivity)
+    print(format_sensorium_report(rep), end="")
+    return 0
+
+
 def cmd_predictions(args):
     """Prediction-error report (Domain 21): the engine's own surprise, observed.
 
@@ -3278,6 +3306,8 @@ def main(argv=None):
 
     p = sub.add_parser("gains", help="affect-gain firing ledger: total firings per gain, most recent firings, firings-per-100-ticks rate, near-miss totals, current would-be counts (read-only)")
     p.set_defaults(func=cmd_gains)
+    p = sub.add_parser("sensorium", help="sensorium report: live channel values vs defaults, per-tick need deltas from the engine's _apply_sensorium, frozen-vs-varied verdicts, location (read-only)")
+    p.set_defaults(func=cmd_sensorium)
 
     p = sub.add_parser("predictions", help="prediction-error traces: counts, trace rate over the last 100 prediction-carrying events, recent + largest errors (read-only)")
     p.set_defaults(func=cmd_predictions)

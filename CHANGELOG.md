@@ -11,6 +11,33 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-09 — articles review, Domain 11 Embodiment; sensorium report instrument (`mind sensorium`) shipped
+
+New module `calibos_mind/sensorium.py` + `mind sensorium` CLI command (spec:
+research/spec-sensorium-report-2026-12-09.md). The report reads the live
+sensorium channels (light, noise, temperature, novelty, social_presence,
+clutter) plus location from one `inspect()` snapshot, compares each channel
+against its DEFAULT_SENSORIUM default (equal is "frozen at default (never
+varied in vivo)", differing is "varied" with the delta), and prints the
+per-tick need deltas at the live values computed from the engine's own
+`_apply_sensorium` formula and the cartridge's `sensory_sensitivity`:
+noise moves comfort and focus, clutter moves comfort, temperature moves
+warmth, novelty moves curiosity; light and social_presence have no per-tick
+need wiring and are reported unwired, never as a zero delta. Location
+`unknown` is reported "never set". One headline line states whether any
+channel is currently varied. The per-channel comfort split sums to the
+engine's combined comfort delta exactly (verified against a live
+`_apply_sensorium` call in tests/test_sensorium.py). A cartridge
+sensitivity key absent from `sensory_sensitivity` reads the engine's own
+0.5 fallback, reported as "engine default". The command owns no state:
+no sidecar, no file, no store write beyond what CLI construction itself
+does; the read-only sweep test asserts payload-content hash identity
+(never file md5/mtime, per the genome). Malformed stores fail loud:
+missing workspace/records, missing engine/sensorium, a non-numeric
+channel value, or a non-string location raises ValueError before any
+report line; a channel missing from the store sensorium reports
+undefined, never a quiet zero. Engine + cartridge byte-identical.
+
 ## 2026-12-08 — articles review, Domain 10 Affect and emotion, cycle 3; affect-gain firing ledger (`gain_firings.json` + `mind gains`) shipped
 
 New module `calibos_mind/gains.py` + `mind gains` CLI command (spec:
