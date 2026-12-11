@@ -52,6 +52,9 @@ indefinitely. Quick reference:
     mind removal-test [--target ID] [--control ID] [--ticks N]
                                        selective-removal test (Article 4): replay N
                                        ticks with/without a record on /tmp copies
+    mind attention                       attention intervention report (Article 12):
+                                       contention summary + per-gain replay on
+                                       /tmp copies, rank changes per gain (read-only)
     mind ablation                        carrying-list ablation: run log + readiness
 """
 from __future__ import annotations
@@ -3109,6 +3112,13 @@ def cmd_removal_test(args):
     return removal_test.cmd_removal_test(args)
 
 
+def cmd_attention(args):
+    """Attention intervention report (V4 Article 12); the instrument lives in
+    calibos_mind/attention.py — this is only the CLI entry point."""
+    from . import attention
+    return attention.cmd_attention(args)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="mind", description="Calibos' private cognitive tool")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -3418,6 +3428,12 @@ def main(argv=None):
     p.add_argument("--ticks", type=int, default=30,
                    help="heartbeat ticks to replay per arm (1..200, default 30)")
     p.set_defaults(func=cmd_removal_test)
+
+    p = sub.add_parser("attention",
+                       help="attention intervention report (Article 12): "
+                            "contention summary + per-gain replay on /tmp "
+                            "copies, rank changes per gain (read-only)")
+    p.set_defaults(func=cmd_attention)
 
     args = parser.parse_args(argv)
     return args.func(args)

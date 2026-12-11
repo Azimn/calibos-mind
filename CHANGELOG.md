@@ -11,6 +11,66 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-10 — articles review, Domain 12 Attention; attention intervention report instrument (`mind attention`) shipped
+
+New module `calibos_mind/attention.py` + `mind attention` CLI command (spec:
+~/workspace/goals/calibos-autonomous-mind-operation/hidden_files/attention-instrument-spec-2026-12-10.md).
+It runs the clause Article 12 (V4) adds — "Intervention on an
+attention-related representation should affect the function attributed to
+it" — as a repeatable instrument: a contention summary (view limit 16,
+pinned count, ranked room, view shown as a share of the store, live
+near-miss streak count / max streak / count at or above the +0.5 threshold,
+per-gain would-be counts, current weariness from the deferrals figure) plus
+a per-gain intervention replay for each of the four bottom-up gains
+(familiarity boost, self-relevance gain, state-congruent gain, mood-residue
+gain), replaying view construction on a /tmp copy of the live store with
+that gain disabled and reporting the records whose view rank changes (id,
+rank before, rank after, gain name; a record admitted in one view and not
+the other reports "not in view" on that side, never a silent omission).
+Disable seams, one per gain: familiarity zeroes the arm copy's streak
+sidecar before construction (the 2026-12-10 hand-check seam); state-congruence
+overrides felt_levels_provider with None and mood-residue overrides
+mood_provider with None (both documented defined zero-gain cases);
+self-relevance patches the workspace module's self_boost_for binding to a
+zero function for the view build, since display_name=None disables only the
+name-mention signal — the synthetic sole-cause test pins that seam, so a
+refactor that stops resolving the gain through it goes red instead of
+silently reporting no effect. No gain is "not replayable": all four have a
+clean seam. Live-store isolation follows removal_test.py: no live subject
+is ever constructed (the live store is read only through a mode=ro SQLite
+open plus read-only sidecar reads, weariness computed from the payload
+exactly as cli._deferral_weariness computes it), the baseline and disabled
+views are built on five fresh /tmp arms, and a before/after live-tree hash
+runs on every exit path; the arms are removed when the run ends. Verified
+in vivo at tick 1544: the familiarity replay reproduces the hand check
+exactly (experience-2929, streak exactly 3, rank 11 -> 15, same 16 ids),
+and two consecutive live runs give byte-identical text with the live tree
+unchanged. Malformed stores fail loud: a missing workspace/records section
+raises ValueError before any report line; a fresh store reports the defined
+output (contention at defaults, no rank changes) and mints no sidecar.
+Engine + cartridge byte-identical.
+
+Round-3 fix (same date, builder/critic loop): the streak summary now
+agrees with what the replay proves is live — it counts only streaks
+attached to records the view can admit (present in the store,
+available to cognition, not archived), filtered against the baseline
+arm's eligible set as workspace.view() computes it, and drops NaN
+streak values in _live_streaks (a corrupt value the tracker never
+produces and the view can never act on). inf stays counted (it fires
+the boost); bool and string handling unchanged (bool dropped, string
+fails clean via AttentionError).
+
+Design-lead adjudication (same date, after critic round 3 FAIL): the critic
+found one further instance of the same class — a streak hand-written onto a
+pinned cartridge record was counted at threshold although view() never
+ranks pinned records, so the boost can never fire for them. The fix,
+applied directly by the design lead per the established adjudication
+precedent and verified against the critic's own tests: the streak summary
+is now filtered to the baseline arm's rankable set (admissible ids minus
+the pinned ids), not merely the eligible set. Critic round-3 test file
+(tests/adversarial/test_attention_critic_r3.py) green with the fix; full
+suite 1988 passed + 1 xfailed. SHIP.
+
 ## 2026-12-09 — articles review, Domain 11 Embodiment; sensorium report instrument (`mind sensorium`) shipped
 
 New module `calibos_mind/sensorium.py` + `mind sensorium` CLI command (spec:
