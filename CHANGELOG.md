@@ -11,6 +11,68 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-11 — articles review, Domain 13 Cognitive Rhythm; surprise-triggered reflection gate shipped
+
+The Article 13 (V4) pass found the reflection cadence is the most uniform
+appraisal sequence in the mind: it fires only every 12th tick, never varying
+with urgency, familiarity, uncertainty, or surprise. The gate in
+`calibos_mind/narrative.py` (`maybe_reflect_bidirectional`) now also fires
+on the tick immediately after a closed interoceptive realization episode is
+minted — a realization record with tick == T-1, identified by the triple
+conjunct `mint_realization`'s own idempotency check uses: `source ==
+"temporal"` AND `generated_by == "cognition"` AND the canonical
+`interoception.parse_realization_text` discriminator succeeds, never a
+substring. (Round-2 correction, critic: parse-only identification let a
+thought record quoting realization text verbatim pull the gate — the
+thinker reads realization records in its prompt view, so it can quote one.
+The conjuncts were added; a temporal record stamped `generated_by`
+other than "cognition" likewise does not trigger.) Follow-through temporal
+records (non-realization text) do not trigger; a realization at T-2 alone
+does not trigger at T; two realizations at consecutive ticks yield one
+extra gate per tick, not a double fire. (Round-2 correction, critic: that
+last claim was false for two engine steps in one tick — the production
+pipeline calls `_maybe_reflect` once per incoming event, so a surprise
+tick with two pending events ran the gate twice; the banking stamp made
+the second call's decay a no-op but the winner half re-applied, 0.9 ->
+0.8411 instead of single-gate 0.869. Fixed with a once-per-tick guard for
+the surprise gate, `_last_surprise_gate_tick` on the engine instance —
+set only once the gate's effects actually run, so a call blocked by the
+minimum-evidence gate does not consume the surprise, and scoped to the
+surprise gate only: interval gates keep the pinned behavior of leaving
+the rehearsal marker untouched, and force calls neither set nor consult
+it. A heartbeat is one transaction and the tick advances once per
+heartbeat, so the per-instance guard covers every step of one tick.)
+The minimum-evidence gate (>= 3 recent memories) and the
+>= 3-repeated-tag rule are untouched, and a surprise gate that finds no
+repeated tag still applies decay to unrehearsed claims exactly as an
+interval gate does. Dream ticks never call the gate (`_sleep_tick` has
+no `_maybe_reflect` path), so dream isolation is unchanged.
+
+Wiring: the engine never sees workspace records, so `CalibosSubject`
+attaches `engine._workspace` as a pure pointer move in `_restore` (and in
+`__init__` for the pre-transaction engine), re-attached on every transaction
+like the expectation tracker — `_restore` swaps in a fresh engine per
+transaction. A bare `SubjectEngine` with no workspace degrades to the
+interval gate alone. Decay banking: a surprise gate stamps the decayed
+claims' `updated_tick` to the gate tick, so surprise+interval produces
+exactly the confidences of the interval gate alone (no double-decay in that
+order); the claim is order-qualified: an interval gate followed by a surprise
+gate over-decays (interval gates never bank `updated_tick`, a longstanding
+pinned semantic — successive interval gates alone compound the same way), and
+a force call plus a surprise gate in one tick double-applies the winner half
+(the same pre-existing class at interval ticks; fixing either would change
+pinned interval/force behavior and universalize the staleness cost, so both
+stand as documented limitations, pinned by critic round-2 probes A1/A3). Consequence to know about: `updated_tick` then reads as "last
+touch" for a surprise-decayed claim, which the motivation report's
+staleness figure inherits. Spec:
+research/specs/spec-surprise-reflection-2026-12-11.md; tests:
+tests/test_surprise_reflection.py (16 tests: one per spec fitness item,
+plus 3 round-2 builder tests for the triple conjunct and the
+once-per-tick guard) and tests/test_critic_surprise_reflection_r1.py
+(10 critic attack/verification tests, round 1) and
+tests/test_critic_surprise_reflection_r2.py (7 critic attack/verification
+tests, round 2; SIGN-OFF). Assess after 2026-12-25.
+
 ## 2026-12-10 — articles review, Domain 12 Attention; attention intervention report instrument (`mind attention`) shipped
 
 New module `calibos_mind/attention.py` + `mind attention` CLI command (spec:

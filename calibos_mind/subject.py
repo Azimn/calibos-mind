@@ -116,6 +116,10 @@ class CalibosSubject(EndogenousSubject):
         self._attach_mood()
         self._attach_contradiction()
         self._attach_availability()
+        # Surprise-triggered reflection gate (domain 13, 2026-12-11):
+        # the pre-transaction engine gets the same workspace link
+        # _restore attaches on every transaction (see _restore).
+        self.engine._workspace = self.workspace
 
     def _attach_availability(self):
         # Archive exclusion (see consolidate.excluded_ids). The path is
@@ -441,6 +445,15 @@ class CalibosSubject(EndogenousSubject):
         self._attach_mood()
         self._attach_contradiction()
         self._attach_availability()
+        # Surprise-triggered reflection gate (domain 13, 2026-12-11): the
+        # narrative overlay reads the workspace records from the engine
+        # to find realization records minted at the previous tick. The
+        # engine never sees workspace records otherwise, so the link is
+        # attached here, on every _restore like the expectation tracker,
+        # because _restore swaps in a fresh engine on every transaction.
+        # Pure pointer move: never writes the sidecar or the store, so
+        # read-only commands and dream ticks stay byte-identical.
+        self.engine._workspace = self.workspace
         # from_dict builds a fresh CalibosWorkspace, dropping ad-hoc
         # attributes — re-set the display name (see __init__).
         self.workspace.display_name = self._resolve_display_name()
