@@ -41,6 +41,7 @@ indefinitely. Quick reference:
     mind access                           access report: view composition, available vs unavailable, view shows N of M (read-only)
     mind conflicts [--all]               contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)
     mind motivation                        motivation report: per-need level/felt band, conduct share, near-tie involvement, narrative claims (read-only)
+    mind decisions                         decisions report: habit-bypass counterfactual traces (chosen vs foregone, per habit, margins, rate) + ambivalence onsets/near-ties (read-only)
     mind mood                              mood-gain observability report: live residues and fast deviations, boosted-now ids in the live view, would-be-boosted ids if fast deviations settled, per-pressure reach counts (read-only)
     mind sensorium                         sensorium report: live channel values vs defaults, per-tick need deltas from the engine's _apply_sensorium, frozen-vs-varied verdicts, location (read-only)
     mind consolidate [--list]          dry-run consolidation scan (read-only); dedup/supersede/flag proposals to journal
@@ -2460,6 +2461,32 @@ def cmd_motivation(args):
     return 0
 
 
+def cmd_decisions(args):
+    """Decisions report (Domain 14): habit-bypass counterfactual
+    traces — chosen vs foregone pairs, per-habit counts, margin
+    min/max/mean, last-100-tick rate, most recent trace — plus
+    ambivalence onsets and near-ties under motivation's definitions.
+
+    Read-only: decisions_report() is a pure read of the
+    counterfactual and ambivalence sidecars plus the current tick,
+    and the report dict is built in full before anything is printed,
+    so a malformed sidecar raises before any partial report. Never
+    writes the store or any sidecar, mints none on a fresh store,
+    and owns no sidecar of its own — this command owns no state, so
+    any write would be a defect. A missing sidecar renders its
+    defined empty line naming the absent sidecar; the rate at tick 0
+    renders undefined, never a quiet zero.
+    """
+    from .decisions import decisions_report, format_decisions_report
+    subject = _subject()
+    rep = decisions_report(
+        subject.engine.state.tick,
+        counterfactual_path=COUNTERFACTUAL,
+        ambivalence_path=AMBIVALENCE)
+    print(format_decisions_report(rep), end="")
+    return 0
+
+
 def cmd_mood(args):
     """Mood-gain observability report (Domain 9/10): the live mood
     residues and fast deviations, the record ids in the current live
@@ -3310,6 +3337,9 @@ def main(argv=None):
 
     p = sub.add_parser("motivation", help="motivation report: per-need level/felt band, conduct share over the last 100 action-bearing ticks, near-tie involvement, narrative claims with staleness (read-only)")
     p.set_defaults(func=cmd_motivation)
+
+    p = sub.add_parser("decisions", help="decisions report: habit-bypass counterfactual traces (chosen vs foregone, per habit, margins, last-100-tick rate, most recent) + ambivalence onsets/near-ties (read-only)")
+    p.set_defaults(func=cmd_decisions)
 
     p = sub.add_parser("mood", help="mood-gain observability report: live residues and fast deviations, boosted-now ids in the live view, would-be-boosted ids if fast deviations settled, per-pressure reach counts (read-only)")
     p.set_defaults(func=cmd_mood)

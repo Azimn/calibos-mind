@@ -11,6 +11,57 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-12 — articles review, Domain 14 Decision Making; decisions report instrument (`mind decisions`) shipped
+
+New module `calibos_mind/decisions.py` + `mind decisions` CLI command.
+Article 14 (V4) asks whether counterfactual choices reveal if a
+narrated reason matters; the counterfactual sidecar
+(`counterfactuals.json`, habit-bypass traces) had a writer but no CLI
+reader, so the bypass evidence was not inspectable without
+hand-reading the sidecar, and ambivalence markers surfaced only as a
+count inside `mind motivation`. The report is read-only over
+`counterfactuals.json` + `ambivalence.json` + the current tick:
+total bypass traces, traces in the last 100 ticks with a
+per-100-ticks rate over the elapsed window (`min(tick, 100)` ticks;
+undefined at tick 0, never a quiet zero), chosen-vs-foregone pair
+counts, per-habit counts, margin min/max/mean (undefined when no
+traces), the most recent trace, and ambivalence total/onset/offset
+markers with onsets and near-ties (`|margin| < 0.01`) in the last
+100 ticks under motivation.py's definitions, imported
+(`is_near_tie`, `NEAR_TIE_WINDOW`) rather than reinvented. A missing
+sidecar is defined empty output naming the absent sidecar and mints
+nothing; a malformed sidecar (bad JSON, non-object top, missing
+`records`/`markers` section, section not a list, entry missing a
+read field, wrong types, non-finite margin, negative tick, unknown
+ambivalence `run`) raises ValueError before any report line — the
+sidecars are read directly, never through the lenient trackers, so
+nothing is silently dropped into an undercount. Embedded newlines in
+string fields are escaped at render (conflicts.py `_one_line`
+precedent); the report dict keeps values verbatim. The footer states
+the sidecar's 128-trace cap, so totals read as recorded traces, not
+a lifetime count. It owns no sidecar and writes nothing (no `.tmp`
+shadow possible); engine and cartridge untouched; dream ticks
+untouched. Tests: `tests/test_decisions.py` (22 tests: seeded exact
+numbers incl. window/near-tie boundaries, rate semantics, fresh /
+missing / present-empty, malformed shapes for both sidecars with no
+partial CLI output, newline rendering, read-only sweep, dream
+isolation, determinism, `--help`, no shadowing). (Fix round 2,
+critic: a JSON integer margin with hundreds of digits now raises
+ValueError instead of leaking OverflowError from `math.isfinite`;
+the margin mean is computed as an exact rational so large finite
+margins cannot overflow it to inf; `_one_line` escapes every Unicode
+line boundary `str.splitlines` recognizes — VT, FF, FS/GS/RS, NEL,
+U+2028, U+2029 — not only CR/LF, with the dict still verbatim.)
+(Fix round 3, critic r2: nesting deep enough to exhaust the JSON
+parser now raises the malformed-sidecar ValueError instead of
+leaking RecursionError, on both sidecar paths, and malformed-input
+messages use a repr that cannot itself recurse or hit the
+int-to-string digit limit; `_one_line` escaping is injective —
+backslash escaped first, CR distinct from LF and CRLF rendered as
+both, all C0/C1/DEL terminal controls (ESC, backspace, NUL, tab)
+and bidi/format controls escaped, and lone surrogates escaped at
+render so the report always UTF-8-encodes, dict still verbatim.)
+
 ## 2026-12-11 — articles review, Domain 13 Cognitive Rhythm; surprise-triggered reflection gate shipped
 
 The Article 13 (V4) pass found the reflection cadence is the most uniform
