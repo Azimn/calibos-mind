@@ -11,6 +11,73 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-13 — articles review, Domain 15 Learning; learning report instrument (`mind learning`) shipped
+
+New module `calibos_mind/learning.py` + `mind learning` CLI command.
+Article 15 (V4) asks whether claimed learning predicts durable scoped
+change and insists memory-assisted improvement and parameter change be
+distinguished; the learning signals were scattered across
+drift/goals/predictions/selfmodel, with narrative claims frozen at the
+confidence floor and the prediction-trace record invisible without
+hand-reading. The report is read-only and installs no new learning
+mechanism: parameter-like change (formed habits with strengths, count
+at/above the 0.65 bypass threshold, max strength; learned vs authored
+preferences; narrative claims with confidence, staleness, and at-floor
+flags under motivation.py's floor rule, floor claims labelled
+uninformative) vs memory-assisted change (grown vs authored record
+counts with salience share R via the existing drift computation,
+expectation confirmed/violated/expired/pending counts), plus
+prediction-error events, suprathreshold traces, and the trace rate over
+the last 100 prediction-carrying events. The headline states the
+Article 15 distinction and the footer states counts are bookkeeping,
+not evidence of felt learning. A missing prediction-errors sidecar is
+defined empty output naming the absent sidecar and mints nothing; R
+and the trace rate render undefined with no denominator, never a quiet
+zero. Malformed store sections/entries or a malformed prediction
+sidecar raise ValueError before any report line — the sidecar is read
+directly, never through the lenient tracker loader, so nothing is
+silently dropped or truncated into an undercount. Embedded line
+boundaries in string fields are escaped injectively at render; the
+report dict keeps values verbatim. It owns no sidecar and writes
+nothing (no `.tmp` shadow possible); engine and cartridge untouched;
+dream ticks untouched. Tests: `tests/test_learning.py` (seeded exact
+numbers incl. hand-computed R and bypass/floor boundaries, fresh /
+absent / present-empty, malformed store and sidecar shapes with no
+partial CLI output, newline rendering, read-only sweep, dream
+isolation, determinism, `--help`, no shadowing).
+Critic round 1 fix (same day): writer domains validated at the
+report's read points — unhashable expectation status now ValueError
+(not TypeError); formed-habit strength confined to
+[REMOVAL_FLOOR, GROWTH_CAP] with a real Action required; claim
+confidence/valence/updated_tick range-checked; serialized `key`
+mismatch (habit/preference/claim), duplicate record ids, and
+future record ticks rejected; prediction traces must satisfy
+expected/actual in [-1, 1], error >= THRESHOLD and
+error = |actual - expected| within 4dp-rounding tolerance, trace
+tick not after the store tick; the trace total is labelled
+recorded/retained with the 128 cap. Tests:
+`tests/adversarial/test_critic_learning_r1.py`.
+Critic round 2 fix (same day): adjacent writer domains validated —
+preference target/valence/confidence/updated_tick required and
+range-checked with learned-key/target coherence; expectation
+id/proposition/created/due/confidence/source_record_ids plus
+pending-vs-resolved status coherence (prediction_error coherent
+with confidence); habit cooldown/last_used_tick and authored
+trigger/action shape, line-boundary triggers rejected; near-miss
+`generated_by` stamps ("Cartridge"/padded/empty) rejected rather
+than counted grown (missing stamp stays legacy grown), empty/
+duplicate record links rejected; claim keys must be pattern:<tag>
+with non-empty proposition and evidence_memory_ids; prediction
+sidecar capped at 128 retained, oldest-first n/tick ordering, 4dp
+values, error tolerance tightened to the exact 1.5e-4 rounding
+bound, extra fields rejected; rendering escapes U+200B/U+2060/
+U+180E and proposition quotes (\u0022) so a proposition cannot
+forge the report suffix. Fixture corrections (assertions
+unchanged): r1/test_learning seeded states completed to the
+writer shape inspect() actually emits (asdict), which their
+minimal fixtures contradicted. Tests:
+`tests/adversarial/test_critic_learning_r2.py`.
+
 ## 2026-12-12 — articles review, Domain 14 Decision Making; decisions report instrument (`mind decisions`) shipped
 
 New module `calibos_mind/decisions.py` + `mind decisions` CLI command.

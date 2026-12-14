@@ -42,6 +42,7 @@ indefinitely. Quick reference:
     mind conflicts [--all]               contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)
     mind motivation                        motivation report: per-need level/felt band, conduct share, near-tie involvement, narrative claims (read-only)
     mind decisions                         decisions report: habit-bypass counterfactual traces (chosen vs foregone, per habit, margins, rate) + ambivalence onsets/near-ties (read-only)
+    mind learning                          learning report: parameter-like (formed habits, preferences, narrative claims) vs memory-assisted (grown salience share R, expectation outcomes) + prediction-error traces (read-only)
     mind mood                              mood-gain observability report: live residues and fast deviations, boosted-now ids in the live view, would-be-boosted ids if fast deviations settled, per-pressure reach counts (read-only)
     mind sensorium                         sensorium report: live channel values vs defaults, per-tick need deltas from the engine's _apply_sensorium, frozen-vs-varied verdicts, location (read-only)
     mind consolidate [--list]          dry-run consolidation scan (read-only); dedup/supersede/flag proposals to journal
@@ -2487,6 +2488,38 @@ def cmd_decisions(args):
     return 0
 
 
+def cmd_learning(args):
+    """Learning report (Domain 15): the existing learning signals in
+    one readout, with Article 15's distinction as the headline —
+    parameter-like change (formed habits with bypass counts,
+    learned vs authored preferences, narrative claims with
+    confidence/staleness/at-floor flags) vs memory-assisted change
+    (grown vs authored records with salience share R, expectation
+    outcomes), plus prediction-error traces and their rate over the
+    last 100 prediction-carrying events. It installs no new learning
+    mechanism; it only makes existing learning inspectable, and no
+    count is presented as evidence of felt learning.
+
+    Read-only: learning_report() is a pure read of one inspect()
+    snapshot plus the salience tracker and the prediction-errors
+    sidecar, and the report dict is built in full before anything
+    is printed, so a malformed store or sidecar raises before any
+    partial report. Never writes the store or any sidecar, mints
+    none on a fresh store, and owns no sidecar of its own — this
+    command owns no state, so any write would be a defect. A missing
+    prediction-errors sidecar renders its defined empty line naming
+    the absent sidecar; R and the trace rate render undefined when
+    they have no denominator, never a quiet zero.
+    """
+    from .learning import format_learning_report, learning_report
+    subject = _subject()
+    rep = learning_report(
+        subject.inspect(), _tracker(subject),
+        prediction_path=PREDICTION_ERRORS)
+    print(format_learning_report(rep), end="")
+    return 0
+
+
 def cmd_mood(args):
     """Mood-gain observability report (Domain 9/10): the live mood
     residues and fast deviations, the record ids in the current live
@@ -3340,6 +3373,9 @@ def main(argv=None):
 
     p = sub.add_parser("decisions", help="decisions report: habit-bypass counterfactual traces (chosen vs foregone, per habit, margins, last-100-tick rate, most recent) + ambivalence onsets/near-ties (read-only)")
     p.set_defaults(func=cmd_decisions)
+
+    p = sub.add_parser("learning", help="learning report: parameter-like (formed habits, preferences, narrative claims) vs memory-assisted (grown salience share R, expectation outcomes) + prediction-error traces (read-only)")
+    p.set_defaults(func=cmd_learning)
 
     p = sub.add_parser("mood", help="mood-gain observability report: live residues and fast deviations, boosted-now ids in the live view, would-be-boosted ids if fast deviations settled, per-pressure reach counts (read-only)")
     p.set_defaults(func=cmd_mood)
