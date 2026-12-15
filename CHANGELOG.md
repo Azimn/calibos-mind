@@ -11,6 +11,68 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-14 — articles review, Domain 16 Personality; personality report instrument (`mind personality`) shipped
+
+New module `calibos_mind/personality_report.py` + `mind personality`
+CLI command. Article 16 (V4) asks for stable-but-context-sensitive
+dispositions, not stylistic consistency; the signals were scattered
+(conduct mix in personality-drift.json, formed habits, counterfactual
+bypass traces, preferences, narrative claims) and the
+context-conditioning gap was invisible. The report is read-only and
+installs no disposition, bias, or quirk: conduct stability (lifetime
+and trailing-window action totals and per-action shares, drift L1
+under ConductDriftTracker.drift's definition, and a window-half
+split — first floor(n/2) rows vs the rest — with per-half shares and
+their L1; both distances report insufficient below MIN_WINDOW
+window rows, never a quiet zero), disposition causal reach (formed
+habits with strengths and count at/above the 0.65 bypass threshold;
+counterfactual bypass traces total recorded — labelled retained
+under the 128 cap, not a lifetime count — plus the last-100-tick
+count), learned vs authored preferences, and narrative claims with
+confidence, staleness, and at-floor flags under motivation.py's
+floor rule (floor claims labelled uninformative). The final line
+names the gap: context conditioning is not recorded (window rows
+carry tick+action only), so situational variation cannot be
+separated from drift; a note states this is bookkeeping over
+conduct signals, not evidence of felt personality, and stylistic
+consistency is not measured. Validation reuses learning.py's
+habit/preference/claim validators and decisions.py's counterfactual
+reader, plus writer domains those readers do not check (real Action
+values, strictly increasing non-future window/trace ticks, window
+counts within lifetime, window length exactly
+min(lifetime_total, 100) as observe() maintains it, lifetime
+total at most tick + 1 as one observation per waking tick on
+distinct ticks in [0, tick] maintains it, retained caps,
+exact writer fields incl. the counterfactual top level, duplicate
+JSON keys rejected in both sidecars, channel/margin coherence
+under the 0.12 deadband with a stored margin of exactly 0.12
+legitimate for either channel since the writer stores
+round(raw, 4), margins float literals in [-1, 1] (a difference of
+two triage values each clamped to [0, 1]) at exactly
+round(margin, 4) with no tolerance, chosen/foregone coherent
+with the channel options deliberated_choice mirrors from the
+frozen engine (chosen in the options; foregone options[0] or
+CONCEAL when conceal is in the options), and a
+formed:<trigger>:<action> habit_key naming the chosen action
+under a trigger _matching_habit could match) — deliberately tighter than ConductDriftTracker's loader,
+which feeds the tick path where a missed observation is the safe
+direction. A missing sidecar is defined empty output naming the
+absent sidecar and mints nothing; present-but-empty reports measured
+zeros; malformed store sections/entries or sidecars raise ValueError
+before any report line. Embedded line boundaries in string fields
+are escaped injectively at render; the report dict keeps values
+verbatim. It owns no sidecar and writes nothing (no `.tmp` shadow
+possible); engine and cartridge untouched; dream ticks untouched.
+Tests: `tests/test_personality_report.py` plus critic rounds
+`tests/adversarial/test_critic_personality_r1.py` / `_r2.py`
+(seeded exact numbers
+incl. hand-computed drift and odd-window half-split L1, bypass
+0.65 and floor 0.501 boundaries, last-100-tick trace boundary,
+fresh / absent / present-empty / insufficient-window, malformed
+store and both sidecars with no partial CLI output, newline
+rendering, read-only sweep, dream isolation, determinism, `--help`,
+no shadowing).
+
 ## 2026-12-13 — articles review, Domain 15 Learning; learning report instrument (`mind learning`) shipped
 
 New module `calibos_mind/learning.py` + `mind learning` CLI command.

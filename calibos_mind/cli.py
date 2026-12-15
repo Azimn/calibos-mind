@@ -43,6 +43,7 @@ indefinitely. Quick reference:
     mind motivation                        motivation report: per-need level/felt band, conduct share, near-tie involvement, narrative claims (read-only)
     mind decisions                         decisions report: habit-bypass counterfactual traces (chosen vs foregone, per habit, margins, rate) + ambivalence onsets/near-ties (read-only)
     mind learning                          learning report: parameter-like (formed habits, preferences, narrative claims) vs memory-assisted (grown salience share R, expectation outcomes) + prediction-error traces (read-only)
+    mind personality                       personality report: conduct stability (lifetime/window action shares, drift L1, window-half split L1) + disposition causal reach (formed habits, bypass traces), preferences, narrative claims (read-only)
     mind mood                              mood-gain observability report: live residues and fast deviations, boosted-now ids in the live view, would-be-boosted ids if fast deviations settled, per-pressure reach counts (read-only)
     mind sensorium                         sensorium report: live channel values vs defaults, per-tick need deltas from the engine's _apply_sensorium, frozen-vs-varied verdicts, location (read-only)
     mind consolidate [--list]          dry-run consolidation scan (read-only); dedup/supersede/flag proposals to journal
@@ -2520,6 +2521,41 @@ def cmd_learning(args):
     return 0
 
 
+def cmd_personality(args):
+    """Personality report (Domain 16): conduct stability (lifetime
+    and trailing-window action shares, drift L1, window-half split
+    L1) plus disposition causal reach (formed habits with bypass
+    counts, counterfactual bypass traces total and in the last 100
+    ticks), learned vs authored preferences, and narrative claims
+    with confidence/staleness/at-floor flags. It installs no
+    disposition or quirk; the final line names the
+    context-conditioning gap (window rows carry tick+action only),
+    and no number is presented as evidence of felt personality.
+
+    Read-only: personality_report() is a pure read of one inspect()
+    snapshot plus the personality-drift and counterfactual sidecars,
+    and the report dict is built in full before anything is
+    printed, so a malformed store or sidecar raises before any
+    partial report. Never writes the store or any sidecar, mints
+    none on a fresh store, and owns no sidecar of its own — this
+    command owns no state, so any write would be a defect. A missing
+    sidecar renders its defined empty line naming the absent
+    sidecar; drift and half-split render insufficient below their
+    window floors, never a quiet zero.
+    """
+    from .personality_report import (
+        format_personality_report,
+        personality_report,
+    )
+    subject = _subject()
+    rep = personality_report(
+        subject.inspect(),
+        drift_path=PERSONALITY_DRIFT,
+        counterfactual_path=COUNTERFACTUAL)
+    print(format_personality_report(rep), end="")
+    return 0
+
+
 def cmd_mood(args):
     """Mood-gain observability report (Domain 9/10): the live mood
     residues and fast deviations, the record ids in the current live
@@ -3376,6 +3412,9 @@ def main(argv=None):
 
     p = sub.add_parser("learning", help="learning report: parameter-like (formed habits, preferences, narrative claims) vs memory-assisted (grown salience share R, expectation outcomes) + prediction-error traces (read-only)")
     p.set_defaults(func=cmd_learning)
+
+    p = sub.add_parser("personality", help="personality report: conduct stability (lifetime/window action shares, drift L1, window-half split L1) + disposition causal reach (formed habits, counterfactual bypass traces), preferences, narrative claims with at-floor flags (read-only)")
+    p.set_defaults(func=cmd_personality)
 
     p = sub.add_parser("mood", help="mood-gain observability report: live residues and fast deviations, boosted-now ids in the live view, would-be-boosted ids if fast deviations settled, per-pressure reach counts (read-only)")
     p.set_defaults(func=cmd_mood)
