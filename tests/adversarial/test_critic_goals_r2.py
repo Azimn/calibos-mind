@@ -263,7 +263,12 @@ def test_critic_builder_boundary_row_matches_live_shape():
     # loads and round-trips.
     tmp = _tmp()
     path = tmp / "goals.json"
-    _write_sidecar(path, rows=[builder_row])
+    _write_sidecar(path, rows=[builder_row],
+                   known={"b-overdue": {"actor": "self",
+                                        "description": "past due",
+                                        "kind": "authored",
+                                        "first_tick": 1}},
+                   tension={"current": 1, "longest": 1})
     tracker = GoalTracker(path)
     assert tracker.rows == [builder_row]
     tracker.save()
@@ -292,8 +297,9 @@ def test_critic_save_load_round_trip_preserves_consistent_row_exactly():
                 expectations={"pending": 1, "confirmed": 2, "violated": 0,
                               "expired": 0})
     _write_sidecar(path, rows=[row, row2],
-                   known={"c1": {"actor": "self", "description": "d",
-                                 "kind": "authored", "first_tick": 1}},
+                   known={cid: {"actor": "self", "description": "d",
+                                "kind": "authored", "first_tick": 4}
+                          for cid in ("c1", "c2", "c3")},
                    tension={"current": 2, "longest": 2})
     tracker = GoalTracker(path)
     assert tracker.rows == [row, row2]

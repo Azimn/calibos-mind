@@ -168,7 +168,7 @@ def test_exact_caller_set_of_maybe_feed():
         n_pos = len(calls)
         # The sweep: every other command, at a rhythm tick, body hungry.
         subject = make_subject()
-        _set_state(subject, tick=48, hunger=0.9, thirst=0.9)
+        _set_state(subject, tick=144, hunger=0.9, thirst=0.9)
         _quiet(cli.cmd_drift, argparse.Namespace(window=10))
         _quiet(cli.cmd_status, argparse.Namespace(raw=False))
         _quiet(cli.cmd_think, argparse.Namespace(

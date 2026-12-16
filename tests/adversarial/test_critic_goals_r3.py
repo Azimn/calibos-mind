@@ -205,7 +205,10 @@ def test_critic_age_equal_to_tick_loads():
     row = _row(tick=4, open=1, oldest_open_age=4,
                commitments={"open": 1, "overdue": 0, "kept": 0, "broken": 0,
                             "released": 0})
-    _write_sidecar(path, rows=[row])
+    _write_sidecar(path, rows=[row],
+                   known={"c1": {"actor": "self", "description": "d",
+                                 "kind": "authored", "first_tick": 4}},
+                   tension={"current": 1, "longest": 1})
     tracker = GoalTracker(path)
     assert tracker.rows == [row]
     tracker.save()
@@ -263,6 +266,13 @@ def test_critic_tension_current_equal_longest_loads():
     genuine (a run still in progress) and must keep loading."""
     tmp = _tmp()
     path = tmp / "goals.json"
-    _write_sidecar(path, rows=[_row()], tension={"current": 2, "longest": 2})
+    open_row = lambda tick: _row(  # noqa: E731
+        tick=tick, open=1, oldest_open_age=tick,
+        commitments={"open": 1, "overdue": 0, "kept": 0, "broken": 0,
+                     "released": 0})
+    _write_sidecar(path, rows=[open_row(1), open_row(2)],
+                   known={"c1": {"actor": "self", "description": "d",
+                                 "kind": "authored", "first_tick": 1}},
+                   tension={"current": 2, "longest": 2})
     tracker = GoalTracker(path)
     assert tracker.tension == {"current": 2, "longest": 2}

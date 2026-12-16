@@ -8,7 +8,8 @@ goals.json sidecar, fed ONLY from cli._run_tick after the tick, plus a
 `mind goals` command and a short goals section in `mind drift` output.
 The tracker snapshots the live commitment/expectation population once
 per waking tick, diffs commitment ids against the ids already known
-(actor != "self" -> candidate accidentally-formed goal, actor "self" ->
+(actor != "self" -> candidate formed goal, not proof of accidental
+formation, actor "self" ->
 authored), and tracks the tension span: the longest run of consecutive
 observed ticks with >= 1 open commitment, and the current run.
 
@@ -579,8 +580,9 @@ def test_consistent_row_at_cross_field_boundaries_loads():
                 expectations={"pending": 1, "confirmed": 2, "violated": 0,
                               "expired": 0})
     _write_sidecar(path, rows=[row, row2],
-                   known={"c1": {"actor": "self", "description": "d",
-                                 "kind": "authored", "first_tick": 1}},
+                   known={cid: {"actor": "self", "description": "d",
+                                "kind": "authored", "first_tick": 4}
+                          for cid in ("c1", "c2", "c3")},
                    tension={"current": 2, "longest": 2})
     tracker = GoalTracker(path)
     assert tracker.rows == [row, row2]
@@ -605,7 +607,11 @@ def test_overdue_only_row_with_zero_due_soon_loads():
                due_soon=0, open_expectations=0,
                expectations={"pending": 0, "confirmed": 0, "violated": 0,
                              "expired": 0})
-    _write_sidecar(path, rows=[row])
+    _write_sidecar(path, rows=[row],
+                   known={"bnd-overdue": {
+                       "actor": "self", "description": "past due",
+                       "kind": "authored", "first_tick": 1}},
+                   tension={"current": 1, "longest": 1})
     tracker = GoalTracker(path)
     assert tracker.rows == [row]
     tracker.save()
@@ -828,6 +834,268 @@ def test_drift_goals_section_reports_live_counts():
     out = _drift_output()
     assert ("goals: open commitments 1 | oldest open 1 ticks | tension 1 "
             "(longest 1) | open expectations 0") in out, out
+
+
+# -- structure summary (Domain 17 extension, 2026-12-15) ------------------------
+
+def test_structure_exact_on_seeded_sidecar_and_subject():
+    """Mixed authored/candidate formed, open+overdue active, kept/
+    broken/released resolved, tension > 0 with a retained last-open
+    row, exact recency: every structure number matches the hand count.
+    Live population at tick 3: open 1, overdue 1, kept 2, broken 1,
+    released 1. Seeded sidecar: 2 authored + 3 candidate formed (max
+    first_tick 1), rows open at ticks 1-2 then closed at tick 3,
+    tension current 0 / longest 2."""
+    subject = _init_store()
+    _add_commitment(subject, "self", "open one", commitment_id="st-open")
+    _add_commitment(subject, "self", "overdue one", due_tick=0,
+                    commitment_id="st-overdue")
+    for cid, kept in (("st-kept-1", True), ("st-kept-2", True),
+                      ("st-broken", False)):
+        _add_commitment(subject, "self", cid, commitment_id=cid)
+        _resolve_commitment(subject, cid, kept=kept)
+    _add_commitment(subject, "self", "released one",
+                    commitment_id="st-released")
+    _release_commitment(subject, "st-released")
+    for _ in range(3):
+        _tick(subject)  # tick 3; overdue flips on the first tick.
+    assert subject.engine.state.tick == 3
+    open_row = lambda tick: _row(  # noqa: E731
+        tick=tick, open=2, oldest_open_age=tick,
+        commitments={"open": 1, "overdue": 1, "kept": 1, "broken": 1,
+                     "released": 1})
+    _write_sidecar(
+        cli.GOALS,
+        rows=[open_row(1), open_row(2),
+              _row(tick=3, commitments={"open": 0, "overdue": 0, "kept": 2,
+                                        "broken": 1, "released": 1})],
+        known={
+            "st-open": {"actor": "self", "description": "open one",
+                        "kind": "authored", "first_tick": 1},
+            "st-kept-1": {"actor": "self", "description": "kept",
+                          "kind": "authored", "first_tick": 1},
+            "cand-a": {"actor": "world", "description": "a",
+                       "kind": "candidate", "first_tick": 1},
+            "cand-b": {"actor": "tester", "description": "b",
+                       "kind": "candidate", "first_tick": 1},
+            "cand-c": {"actor": "world", "description": "c",
+                       "kind": "candidate", "first_tick": 1},
+        },
+        tension={"current": 0, "longest": 2})
+    before = cli.GOALS.read_bytes()
+    rep = report(subject, cli.GOALS)
+    assert rep["structure"] == {
+        "authored_formed": 2,
+        "candidate_formed": 3,
+        "active_intentions": 2,
+        "resolved_total": 4,
+        "kept_share": 0.5,
+        "ever_observed_open": True,
+        "last_open_tick_retained": 2,
+        "ticks_since_last_formed": 2,
+    }, rep["structure"]
+    out = _goals_output()
+    assert ("structure: authored formed 2, candidate formed 3 "
+            "(candidate = non-self actor, not proof of accidental "
+            "formation) | active intentions 2") in out, out
+    assert ("structure: resolved 4, kept share 0.5000 | ever observed "
+            "open: yes | last open tick in retained rows: 2 | ticks "
+            "since last formed: 2") in out, out
+    assert out.rstrip().endswith(
+        "gap: interruption/resumption is not measured — no "
+        "interrupted-then-resumed commitment record exists, so V4's "
+        "resumption test remains unrun (not run, not passed)"), out
+    # Read-only + determinism: report/cmd_goals write nothing and
+    # render byte-identically on repeat.
+    assert report(subject, cli.GOALS) == rep
+    assert _goals_output() == out
+    assert cli.GOALS.read_bytes() == before
+
+
+def test_structure_fresh_empty_undefined_kept_share_no_sidecar():
+    """Fresh store: authored 0, candidate 0, active 0, resolved 0,
+    kept_share None (undefined, never a quiet 0), ever-observed-open
+    False, last-open None, ticks-since None; no sidecar minted."""
+    subject = _init_store()
+    assert not cli.GOALS.exists()
+    rep = report(subject, cli.GOALS)
+    assert rep["structure"] == {
+        "authored_formed": 0,
+        "candidate_formed": 0,
+        "active_intentions": 0,
+        "resolved_total": 0,
+        "kept_share": None,
+        "ever_observed_open": False,
+        "last_open_tick_retained": None,
+        "ticks_since_last_formed": None,
+    }, rep["structure"]
+    out = _goals_output()
+    assert "authored formed 0, candidate formed 0" in out, out
+    assert "active intentions 0" in out, out
+    assert "resolved 0, kept share undefined (none resolved)" in out, out
+    assert "ever observed open: no" in out, out
+    assert "last open tick in retained rows: none in retained rows" in out, out
+    assert "ticks since last formed: no formed goals" in out, out
+    assert "resumption test remains unrun" in out, out
+    assert not cli.GOALS.exists()
+
+
+def test_structure_kept_share_zero_when_resolved_without_kept():
+    """Resolved > 0 with kept 0: kept_share is exactly 0.0, rendered
+    as a measured zero, not as undefined."""
+    subject = _init_store()
+    broken = _add_commitment(subject, "self", "broken",
+                             commitment_id="ks-broken")
+    _resolve_commitment(subject, broken, kept=False)
+    _add_commitment(subject, "self", "released", commitment_id="ks-rel")
+    _release_commitment(subject, "ks-rel")
+    _tick(subject)
+    rep = report(subject, cli.GOALS)
+    assert rep["structure"]["resolved_total"] == 2
+    assert rep["structure"]["kept_share"] == 0.0
+    assert rep["structure"]["kept_share"] is not None
+    out = _goals_output()
+    assert "resolved 2, kept share 0.0000" in out, out
+    assert "kept share undefined" not in out, out
+
+
+def test_kind_actor_incoherence_both_directions_raises():
+    """authored with a non-self actor and candidate with actor 'self'
+    are both writer-domain incoherence: ValueError, no partial report.
+    observe() derives kind from actor exactly this way."""
+    subject = _init_store()
+    _tick(subject)
+    tmp = _tmp()
+    for name, entry in (
+            ("authored-world", {"actor": "world", "description": "d",
+                                "kind": "authored", "first_tick": 1}),
+            ("candidate-self", {"actor": "self", "description": "d",
+                                "kind": "candidate", "first_tick": 1})):
+        path = tmp / f"{name}.json"
+        _write_sidecar(path, known={"x": entry})
+        with pytest.raises(ValueError, match="kind/actor incoherence"):
+            GoalTracker(path)
+        with pytest.raises(ValueError, match="kind/actor incoherence"):
+            report(subject, path)
+
+
+def test_whitespace_actor_or_description_is_writer_producible():
+    """Empty/whitespace actor/description is NOT rejected: the frozen
+    engine's promise_made and event-metadata commitment paths copy
+    event source/description (and metadata actor) with no stripping
+    or non-emptiness check, so observe() can record them. Only
+    `mind intend` strips/refuses empty, and it is not the only writer."""
+    subject = _init_store()
+    _tick(subject)  # tick 1.
+    tmp = _tmp()
+    path = tmp / "goals.json"
+    _write_sidecar(path, rows=[_row(tick=1)], known={
+        "ws-cand": {"actor": " ", "description": "  ",
+                    "kind": "candidate", "first_tick": 1},
+        "empty-desc": {"actor": "self", "description": "",
+                       "kind": "authored", "first_tick": 1},
+    })
+    rep = report(subject, path)
+    assert rep["structure"]["authored_formed"] == 1
+    assert rep["structure"]["candidate_formed"] == 1
+    assert rep["structure"]["ticks_since_last_formed"] == 0
+
+
+def test_future_first_tick_and_future_row_tick_raise():
+    """A formed first_tick or retained row tick ahead of the live tick
+    is incoherence: report() raises ValueError and cmd_goals prints
+    nothing (no partial report)."""
+    subject = _init_store()
+    _tick(subject)  # tick 1.
+    tmp = _tmp()
+    path = tmp / "future-known.json"
+    _write_sidecar(path, known={
+        "x": {"actor": "self", "description": "d", "kind": "authored",
+              "first_tick": 2}})
+    with pytest.raises(ValueError, match="future"):
+        report(subject, path)
+    path2 = tmp / "future-row.json"
+    _write_sidecar(path2, rows=[_row(tick=2)])
+    with pytest.raises(ValueError, match="future"):
+        report(subject, path2)
+    # Through the CLI: stdout stays empty, the error is loud.
+    _write_sidecar(cli.GOALS, rows=[_row(tick=2)])
+    buf = io.StringIO()
+    with redirect_stdout(buf), pytest.raises(ValueError, match="future"):
+        cli.cmd_goals(argparse.Namespace())
+    assert buf.getvalue() == "", buf.getvalue()
+
+
+def test_formed_goal_renders_one_line_dict_verbatim():
+    """Newline/control characters in formed id/actor/description
+    render injectively escaped on exactly one line each; the report
+    dict keeps values verbatim. Description truncation happens after
+    escaping and never splits an escape at the 80-char boundary."""
+    subject = _init_store()
+    _tick(subject)  # tick 1.
+    known = {
+        "i\nd\x1b123456789": {
+            "actor": "te\nster\x07", "description": "line1\nline2\r\n"
+            "\x1b[31mred\x00end",
+            "kind": "candidate", "first_tick": 1},
+        # Escape straddling the boundary: 79 a's + \n (2 chars) would
+        # exceed 80, so the whole escape is dropped, never halved.
+        "straddle": {
+            "actor": "world",
+            "description": "a" * 79 + "\nSHOULD_NOT_APPEAR",
+            "kind": "candidate", "first_tick": 1},
+        # Escape exactly filling the boundary: 78 b's + \n = 80.
+        "exact-fit": {
+            "actor": "world",
+            "description": "b" * 78 + "\n" + "c" * 10,
+            "kind": "candidate", "first_tick": 1},
+    }
+    _write_sidecar(cli.GOALS, rows=[_row(tick=1)], known=known)
+    before = cli.GOALS.read_bytes()
+    rep = report(subject, cli.GOALS)
+    by_id = {g["id"]: g for g in rep["formed"]}
+    for cid, entry in known.items():
+        assert by_id[cid]["actor"] == entry["actor"]
+        assert by_id[cid]["description"] == entry["description"]
+    out = _goals_output()
+    # No raw control characters survive anywhere except line separators.
+    assert all(ch == "\n" or ord(ch) >= 0x20 for ch in out), repr(out)
+    formed_lines = [ln for ln in out.splitlines()
+                    if ln.startswith("    ")]
+    assert len(formed_lines) == 3, out
+    assert _goals_output() == out  # deterministic repeat
+    assert cli.GOALS.read_bytes() == before
+    joined = "\n".join(formed_lines)
+    assert "actor=te\\nster\\x07" in joined, joined
+    assert "line1\\nline2\\r\\n\\x1b[31mred\\x00end" in joined, joined
+    straddle = next(ln for ln in formed_lines if "a" * 79 in ln)
+    assert "a" * 80 not in straddle
+    assert "\\" not in straddle, straddle  # no halved escape
+    assert "SHOULD_NOT_APPEAR" not in out
+    exact = next(ln for ln in formed_lines if "b" * 78 in ln)
+    assert exact.endswith("b" * 78 + "\\n"), exact
+    assert "c" * 10 not in out
+
+
+def test_dream_ticks_leave_goals_sidecar_and_tick_unchanged():
+    """Dream ticks are not waking observations: the goals sidecar
+    stays byte-identical and the waking tick does not advance."""
+    subject = _init_store()
+    _tick(subject)
+    before = cli.GOALS.read_bytes()
+    tick_before = subject.engine.state.tick
+    cli.cmd_dream(argparse.Namespace(ticks=2))
+    assert cli.GOALS.read_bytes() == before
+    assert cli._subject().engine.state.tick == tick_before
+
+
+def test_help_still_lists_goals():
+    """`mind --help` still lists the goals command."""
+    buf = io.StringIO()
+    with redirect_stdout(buf), pytest.raises(SystemExit) as exc:
+        cli.main(["--help"])
+    assert exc.value.code == 0
+    assert "goals" in buf.getvalue(), buf.getvalue()
 
 
 def main():

@@ -2003,27 +2003,32 @@ def cmd_drift(args):
     state = subject.inspect()
     tracker = _tracker(subject)
     rep = drift_report(state, tracker, window=args.window)
+    # Build-then-print (cmd_relationships precedent, critic round 1):
+    # every section below is computed into lines first, so a
+    # malformed sidecar (e.g. a future goals row) raises before any
+    # partial drift report reaches stdout.
+    lines = []
     r = rep["ratio"]
-    print(f"drift (tick {rep['tick']}, {rep['n_records']} records) — read-only")
+    lines.append(f"drift (tick {rep['tick']}, {rep['n_records']} records) — read-only")
     if r["R"] is None:
-        print("grown salience share R: undefined — all records tie at equal salience")
+        lines.append("grown salience share R: undefined — all records tie at equal salience")
     else:
-        print(f"grown salience share R = {r['R']:.3f}")
-    print(f"  grown:    {r['n_grown']:>3} records, salience {r['grown_salience']:.3f}")
-    print(f"  authored: {r['n_authored']:>3} records, salience {r['authored_salience']:.3f} "
+        lines.append(f"grown salience share R = {r['R']:.3f}")
+    lines.append(f"  grown:    {r['n_grown']:>3} records, salience {r['grown_salience']:.3f}")
+    lines.append(f"  authored: {r['n_authored']:>3} records, salience {r['authored_salience']:.3f} "
           f"(cartridge: identity root + seeds)")
     if r["top_grown"]:
-        print("  top grown:    " + ", ".join(f"{rid} ({w:.2f})" for w, rid in r["top_grown"]))
+        lines.append("  top grown:    " + ", ".join(f"{rid} ({w:.2f})" for w, rid in r["top_grown"]))
     if r["top_authored"]:
-        print("  top authored: " + ", ".join(f"{rid} ({w:.2f})" for w, rid in r["top_authored"]))
+        lines.append("  top authored: " + ", ".join(f"{rid} ({w:.2f})" for w, rid in r["top_authored"]))
     kl = rep["trigger_kl"]
     if kl["ok"]:
-        print(f"trigger KL (recent {kl['n_recent']} vs prior {kl['n_baseline']}): "
+        lines.append(f"trigger KL (recent {kl['n_recent']} vs prior {kl['n_baseline']}): "
               f"{kl['kl']:.4f} nats")
-        print(f"  recent:   {kl['recent_hist']}")
-        print(f"  baseline: {kl['baseline_hist']}")
+        lines.append(f"  recent:   {kl['recent_hist']}")
+        lines.append(f"  baseline: {kl['baseline_hist']}")
     else:
-        print(f"trigger KL: not scored — {kl['reason']}")
+        lines.append(f"trigger KL: not scored — {kl['reason']}")
     # Conduct drift (domain 16, 2026-11-09): L1 distance between the
     # trailing-window action shares and the lifetime action shares, plus
     # a trait snapshot read live at report time. Read-only: the tracker
@@ -2037,19 +2042,19 @@ def cmd_drift(args):
     ptracker = ConductDriftTracker(PERSONALITY_DRIFT)
     distance, wshares, lshares = ptracker.drift()
     if distance is None:
-        print(f"conduct drift: insufficient window "
+        lines.append(f"conduct drift: insufficient window "
               f"({len(ptracker.window)}/{MIN_WINDOW})")
     else:
         def _fmt(shares):
             return "{" + ", ".join(f"{a}: {s:.2f}"
                                    for a, s in shares.items()) + "}"
-        print(f"conduct drift (last {WINDOW} vs lifetime): {distance:.2f}  "
+        lines.append(f"conduct drift (last {WINDOW} vs lifetime): {distance:.2f}  "
               f"window {_fmt(wshares)} lifetime {_fmt(lshares)}")
     traits = trait_snapshot(subject)
     formed = {k: round(v, 3) for k, v in traits["formed_habits"].items()}
     narrative = {k: round(v, 3) for k, v in traits["narrative"].items()}
     prefs = traits["preferences"]
-    print(f"  traits: formed habits {formed} | preferences "
+    lines.append(f"  traits: formed habits {formed} | preferences "
           f"authored={prefs['authored']} learned={prefs['learned']} | "
           f"narrative {narrative}")
     # Goal structure (domain 17, 2026-11-10): open counts, oldest-open
@@ -2062,9 +2067,10 @@ def cmd_drift(args):
     age = (f"{gcomms['oldest_open_age']} ticks"
            if gcomms["oldest_open_age"] is not None else "—")
     tension = greport["tension"]
-    print(f"goals: open commitments {gcomms['open']} | oldest open {age} | "
+    lines.append(f"goals: open commitments {gcomms['open']} | oldest open {age} | "
           f"tension {tension['current']} (longest {tension['longest']}) | "
           f"open expectations {greport['expectations']['open']}")
+    print("\n".join(lines))
     return 0
 
 
@@ -2172,14 +2178,46 @@ def cmd_social_anchors(args):
     return 0
 
 
+def _truncate_escaped(escaped: str, limit: int = 80) -> str:
+    """Truncate already-escaped text to ``limit`` chars without
+    splitting an escape sequence.
+
+    ``escaped`` comes from decisions._one_line, whose backslashes only
+    ever start an escape token (``\\\\``, ``\\n``, ``\\r``, ``\\xNN``,
+    ``\\uNNNN``), so token boundaries are unambiguous: take whole
+    tokens while they fit, drop a token that would straddle the limit
+    rather than rendering half of it.
+    """
+    out = []
+    used = 0
+    i = 0
+    while i < len(escaped):
+        if escaped[i] == "\\" and i + 1 < len(escaped):
+            nxt = escaped[i + 1]
+            width = 4 if nxt == "x" else 6 if nxt == "u" else 2
+        else:
+            width = 1
+        if used + width > limit:
+            break
+        out.append(escaped[i:i + width])
+        used += width
+        i += width
+    return "".join(out)
+
+
 def cmd_goals(args):
     """Goal-structure report (Domain 17): the live goal population.
 
     Read-only: the tracker constructor only reads the sidecar, and
     report() is a pure read of live state + sidecar. Never writes
     goals.json — running this command twice returns the same report
-    and leaves the sidecar byte-identical.
+    and leaves the sidecar byte-identical. Formed-goal id/actor/
+    description render through decisions._one_line (injective
+    escaping; the report dict keeps values verbatim), with the
+    description truncated to 80 chars after escaping, never splitting
+    an escape sequence.
     """
+    from .decisions import _one_line
     from .goals import GoalTracker, report
     subject = _subject()
     rep = report(subject, GoalTracker(GOALS))
@@ -2187,7 +2225,7 @@ def cmd_goals(args):
     by_status = comms["by_status"]
     age = (f"{comms['oldest_open_age']} ticks"
            if comms["oldest_open_age"] is not None else "—")
-    due = (", ".join(c[:8] for c in comms["due_soon"])
+    due = (", ".join(_one_line(c[:8]) for c in comms["due_soon"])
            if comms["due_soon"] else "none")
     exps = rep["expectations"]
     exp_by = exps["by_status"]
@@ -2208,9 +2246,46 @@ def cmd_goals(args):
     else:
         print(f"  formed goals ({len(rep['formed'])} detected):")
         for g in rep["formed"]:
-            print(f"    {g['id'][:8]} [{g['kind']}] actor={g['actor']} "
+            print(f"    {_one_line(g['id'][:8])} [{g['kind']}] "
+                  f"actor={_one_line(g['actor'])} "
                   f"first seen tick {g['first_tick']}: "
-                  f"{g['description'][:80]}")
+                  f"{_truncate_escaped(_one_line(g['description']))}")
+    structure = rep["structure"]
+    if structure["kept_share"] is None:
+        kept_share = "kept share undefined (none resolved)"
+    else:
+        share = structure["kept_share"]
+        rendered = f"{share:.4f}"
+        if (share > 0 and rendered == "0.0000") or \
+                (share < 1 and rendered == "1.0000"):
+            # A tiny nonzero share must not render as a quiet zero
+            # (nor a near-one share as exactly one): fall back to
+            # the exact repr (1/100000 -> 1e-05, 99999/100000 ->
+            # 0.99999). The report dict value stays the exact float
+            # either way.
+            rendered = repr(share)
+        kept_share = f"kept share {rendered}"
+    last_open = (f"last open tick in retained rows: "
+                 f"{structure['last_open_tick_retained']}"
+                 if structure["last_open_tick_retained"] is not None
+                 else "last open tick in retained rows: "
+                      "none in retained rows")
+    since_formed = (f"ticks since last formed: "
+                    f"{structure['ticks_since_last_formed']}"
+                    if structure["ticks_since_last_formed"] is not None
+                    else "ticks since last formed: no formed goals")
+    print(f"  structure: authored formed {structure['authored_formed']}, "
+          f"candidate formed {structure['candidate_formed']} "
+          f"(candidate = non-self actor, not proof of accidental "
+          f"formation) | active intentions "
+          f"{structure['active_intentions']}")
+    print(f"  structure: resolved {structure['resolved_total']}, "
+          f"{kept_share} | ever observed open: "
+          f"{'yes' if structure['ever_observed_open'] else 'no'} | "
+          f"{last_open} | {since_formed}")
+    print("  gap: interruption/resumption is not measured — no "
+          "interrupted-then-resumed commitment record exists, so V4's "
+          "resumption test remains unrun (not run, not passed)")
     return 0
 
 

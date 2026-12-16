@@ -11,6 +11,134 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-15 — articles review, Domain 17 Goal structure; conflicts instrument assessed KEEP
+
+Domain 17 verdict PARTIAL, unchanged: the goal machinery is real and
+separated (`mind intend`/`resolve`, goals tracker, due-soon and
+unresolved-boost paths, deferral buckets) but the population is still
+zero at tick 1625 — 0 open commitments, 0 authored formed goals ever,
+only the 2 kept candidate/world test artifacts first seen tick 1057,
+0 open expectations (26 confirmed), tension 0/0. The V4
+interruption-then-authorized-resumption test has never run; no goal
+was installed as theater. Drift R 0.998, trigger KL 0.0510 nats.
+
+Conflicts report instrument (shipped 2026-12-01, assess_after
+2026-12-15) assessed KEEP on evidence: live `mind conflicts` at tick
+1625 reports 19 pending / 0 resolved / 0 rejected / 19 total, 24
+distinct flagged records, 0 in the live view, ages 939 ticks (18 flags
+created tick 686) and 338 (one created tick 1287) — matching the
+Dec 1 hand count with only ages advanced. Targeted tests
+(conflicts+goals+intend) 58 passed. No revert signal triggered.
+
+Mutation shipped (Domain 17 goal-structure summary): `mind goals`
+now renders a structure summary derived exactly from the existing
+live counts + sidecar — authored vs candidate formed counts with the
+qualifier that candidate means non-self actor, not proof of accidental
+formation; active intentions (open + overdue); resolved total
+(kept + broken + released) with kept share, undefined explicitly when
+none resolved, never a quiet zero; ever-observed-open (tension
+longest > 0, tracker-lifetime); last open tick in retained rows;
+ticks since last formed. The final line states the gap:
+interruption/resumption is not measured, no interrupted-then-resumed
+commitment record exists, so V4's resumption test remains unrun.
+Measurement only: no goal, aspiration, or behaviour installed, no
+engine/cartridge change, no new sidecar; existing report keys and
+rendered lines unchanged. Validation tightened to writer-domain
+coherence: a known entry's kind must match its actor (`authored` iff
+actor `self`, `candidate` iff non-self — observe() derives kind
+exactly this way), and a formed first_tick or retained row tick ahead
+of the live tick raises ValueError before any report. Empty/
+whitespace actor or description is deliberately not rejected: the
+frozen engine's `promise_made` and event-metadata commitment paths
+copy event source/description (and metadata actor) with no stripping
+or non-emptiness check, so the writer can produce them; only
+`mind intend` refuses empty. Formed-goal id/actor/description render
+through decisions.py's injective `_one_line` escaping (report dict
+verbatim), description truncated to 80 chars after escaping without
+splitting an escape sequence. Fitness: synthetic exactness in
+tests/test_goals.py (seeded structure hand count, fresh/undefined,
+kept share 0.0 with none kept, incoherence and future-tick refusal,
+one-line rendering, read-only/determinism, dream invariance, --help).
+Revert signal: any structure number disagreeing with the seeded hand
+count; kept share quiet-zero when none resolved; candidate presented
+as proven accidental; any write from report/cmd_goals; malformed or
+incoherent sidecar producing a partial report or non-ValueError;
+formed goal spanning two rendered lines; existing test regressing.
+Assess after 2026-12-29.
+
+Critic round 1 (2026-12-15, FAIL, 12 attack tests) fixes, same
+mutation: sidecar loading now enforces the exact documented shape
+at every level (missing/extra sections or fields raise; a
+nonexistent file remains a fresh empty tracker), duplicate JSON
+keys raise instead of last-wins, rows over ROW_CAP or with
+non-increasing ticks raise, tension must cohere with the retained
+rows (exact trailing/maximum open runs below ROW_CAP; at ROW_CAP
+only eviction-explainable values pass, latest zero row still forces
+current 0), and a known first_tick must match a retained row tick
+unless cap eviction explains it. observe() derives kind from the
+stored actor string (a non-str actor stringifying to `self` saves
+authored/`self` and reloads), refuses negative or non-advancing
+ticks before mutating, so observe()+save() always reloads.
+cmd_drift is build-then-print: a malformed goals sidecar raises
+before any drift line reaches stdout, wording unchanged for valid
+state. Kept share rendering falls back to exact repr precision
+when .4f would render a tiny nonzero share as 0.0000 or a near-one
+share as 1.0000 (dict value unchanged). Writer-impossible test
+fixtures repaired with assertions unchanged: the seeded structure
+sidecar's first_tick 0 entries (rows start at tick 1) moved to 1;
+a cross-field-boundary sidecar's known first_tick moved to its
+first row tick; an overdue-only row gained its coherent tension
+1/1; two known-without-rows sidecars gained their tick-1 row; four
+older goals-critic fixtures gained coherent tension/first_tick/
+open rows; the person-contact harness gained the missing GOALS
+path redirect its own completeness rule requires (the sidecar was
+leaking between its two scenarios); and the feeder critic sweep tick 48 moved to 144 (same 48-rhythm
+premise, past the seeded goals rows the new future-tick validation
+correctly rejects at tick 48).
+
+Critic round 2 (2026-12-15, FAIL, 5 attack tests) fixes, same
+mutation: save() now writes ensure_ascii=True and serializes fully
+before touching the file, so lone-surrogate actor/description text
+(loadable via \ud800 escapes, recordable by observe()) round-trips
+verbatim instead of raising UnicodeEncodeError mid-write and
+truncating the existing sidecar; non-ASCII text changes byte form
+to \uXXXX escapes on the next save but reloads identical, and
+plain-ASCII sidecars (including the live one) are byte-unchanged.
+observe()/report() refuse a non-string commitment id (1 and "1"
+collided as duplicate JSON keys; a lone int id re-detected as new
+after reload) and any commitment created after the current tick,
+whatever its status, in the shared _live_counts path before any
+mutation or partial report, so cmd_goals/cmd_drift print nothing
+for future-created state. Sidecar loading bounds tension by the
+observation count possible at or before the latest retained tick
+(current/longest <= latest tick + 1; no rows still forces 0/0),
+and, below ROW_CAP where retained rows are the complete history,
+enforces known/row population coherence: len(known) covers every
+retained row's commitment total, and entries first seen at a row
+tick fit that row's total where the row shows a population (not
+cumulative across ticks; commitments may leave the ledger). At
+ROW_CAP the retained window is partial and the population check
+is not applied, matching the critic's cap-boundary controls.
+Writer-impossible fixtures repaired with assertions unchanged:
+three test_goals sidecars and four older goals-critic sidecars
+gained the known entries their rows' populations require (one
+seeded row's kept count moved 2 to 1 to fit its five known ids).
+One critic-test harness repair, assertions unchanged:
+test_cmd_drift_malformed_goals_variants_print_nothing restored
+only _subject instead of monkeypatch.undo(), which had reverted
+the conftest live-store redirect and pointed the test at the live
+tree. That contamination was real before the repair: one live tick
+ran (1625 to 1626, seek_contact, record count unchanged at 3126)
+and live goals.json was overwritten with a test variant. Restored
+by the design lead from the 2026-12-15 daily-backup commit
+(cd48b48; rows to tick 1621, known/tension intact; zero-open
+observations for ticks 1622-1626 lost, tension unaffected).
+Mood/personality sidecars keep that tick's observe updates.
+Shipped by design-lead adjudication after round 3: full suite
+2218 passed, 1 xfailed; live report at tick 1626 exact (authored
+0, candidate 2, active 0, resolved 2, kept share 1.0000, ever
+observed open no, ticks since last formed 569). Assess 2026-12-29.
+
 ## 2026-12-14 — articles review, Domain 16 Personality; personality report instrument (`mind personality`) shipped
 
 New module `calibos_mind/personality_report.py` + `mind personality`
