@@ -43,6 +43,7 @@ indefinitely. Quick reference:
     mind motivation                        motivation report: per-need level/felt band, conduct share, near-tie involvement, narrative claims (read-only)
     mind decisions                         decisions report: habit-bypass counterfactual traces (chosen vs foregone, per habit, margins, rate) + ambivalence onsets/near-ties (read-only)
     mind learning                          learning report: parameter-like (formed habits, preferences, narrative claims) vs memory-assisted (grown salience share R, expectation outcomes) + prediction-error traces (read-only)
+    mind prospection                       prospection report: prospective levels, concerns, commitments/expectations, deferral buckets, prediction-error traces, EMA expectations + explicit gaps (read-only)
     mind personality                       personality report: conduct stability (lifetime/window action shares, drift L1, window-half split L1) + disposition causal reach (formed habits, bypass traces), preferences, narrative claims (read-only)
     mind mood                              mood-gain observability report: live residues and fast deviations, boosted-now ids in the live view, would-be-boosted ids if fast deviations settled, per-pressure reach counts (read-only)
     mind sensorium                         sensorium report: live channel values vs defaults, per-tick need deltas from the engine's _apply_sensorium, frozen-vs-varied verdicts, location (read-only)
@@ -2596,6 +2597,106 @@ def cmd_learning(args):
     return 0
 
 
+def cmd_prospection(args):
+    """Prospection report (Domain 18): the future-facing signals in
+    one readout — prospective levels, concerns (prospective:-
+    prefixed counted), commitments (open/overdue/due-soon/kept/
+    broken/released, nearest due tick), expectations (by status,
+    lead-time min/max/mean, resolved-after-due), open deferral
+    items, prediction-error traces with their last-100 rate, and
+    EMA expectation entries — plus explicit gap lines: pre-deadline
+    resource allocation and contingency-plan response are not
+    measured, and future-mentioning prose is not counted as
+    prospection. It installs no anticipation mechanism; no count
+    is presented as evidence of felt anticipation and no
+    anxiety/dread claim is made.
+
+    Read-only: the raw payload sections are pre-validated from a
+    mode=ro read before the subject is constructed (the loader
+    would otherwise rebuild a missing/falsy section as empty and
+    print measured zeros), then prospection_report() is a pure
+    read of one inspect() snapshot plus the prediction-errors,
+    deferrals, and expectations sidecars, and the report dict is
+    built in full before anything is printed, so a malformed
+    store or sidecar raises before any partial report. Never writes the store or
+    any sidecar, mints none on a fresh store, and owns no sidecar
+    of its own — this command owns no state, so any write would be
+    a defect. A missing sidecar renders its defined absent line;
+    lead-time stats, nearest due tick, EMA maxima, and the trace
+    rate render undefined when they have no denominator, never a
+    quiet zero.
+    """
+    from .prospection import (
+        format_prospection_report,
+        prospection_report,
+        validate_raw_payload,
+    )
+    # Pre-validate the raw payload sections before _subject():
+    # the engine loader silently rebuilds a missing or falsy
+    # continuity/commitments/expectations/concerns section as
+    # empty, so the inspect() snapshot alone cannot distinguish
+    # a corrupted store from a measured-empty one — it would
+    # print a full zero report (quiet zero). The payload is read
+    # read-only (mode=ro); missing/falsy/wrong-typed required
+    # sections raise ValueError with no stdout. I/O-class
+    # failures (missing/unreadable DB, sqlite errors) propagate
+    # unmasked — they are not malformed-payload findings.
+    import sqlite3
+    con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    try:
+        row = con.execute(
+            "SELECT payload FROM subject WHERE id = 1").fetchone()
+    finally:
+        con.close()
+    if row is None:
+        raise ValueError(
+            "malformed store: no subject snapshot (id=1) — "
+            "required sections are missing, not empty")
+    def _no_duplicate_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"duplicate key {key!r}")
+            obj[key] = value
+        return obj
+    def _no_constants(name):
+        raise ValueError(f"non-finite constant {name}")
+    try:
+        payload = json.loads(
+            row[0],
+            object_pairs_hook=_no_duplicate_keys,
+            parse_constant=_no_constants)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(
+            f"malformed store: payload is not valid JSON "
+            f"({exc})") from exc
+    validate_raw_payload(payload)
+    # Scope of this conversion, deliberately narrow: only the store
+    # load + snapshot of this read-only report. A payload section
+    # corrupted to the wrong type (e.g. continuity.commitments as
+    # a list) makes the engine's from_dict raise AttributeError /
+    # TypeError / KeyError during _subject(), before
+    # prospection_report's own ValueError validation can run; the
+    # spec requires malformed input to surface as ValueError with
+    # no partial stdout. Engine and cartridge stay untouched, and
+    # unrelated failures (OSError, sqlite errors, ...) still
+    # propagate unmasked. The original exception is chained.
+    try:
+        subject = _subject()
+        state = subject.inspect()
+    except (AttributeError, TypeError, KeyError) as exc:
+        raise ValueError(
+            f"malformed store: payload failed to load "
+            f"({type(exc).__name__}: {exc})") from exc
+    rep = prospection_report(
+        state,
+        prediction_path=PREDICTION_ERRORS,
+        deferrals_path=DEFERRALS,
+        expectations_path=EXPECTATIONS)
+    print(format_prospection_report(rep), end="")
+    return 0
+
+
 def cmd_personality(args):
     """Personality report (Domain 16): conduct stability (lifetime
     and trailing-window action shares, drift L1, window-half split
@@ -3487,6 +3588,9 @@ def main(argv=None):
 
     p = sub.add_parser("learning", help="learning report: parameter-like (formed habits, preferences, narrative claims) vs memory-assisted (grown salience share R, expectation outcomes) + prediction-error traces (read-only)")
     p.set_defaults(func=cmd_learning)
+
+    p = sub.add_parser("prospection", help="prospection report: prospective levels, concerns, commitments/expectations, deferral buckets, prediction-error traces, EMA expectations + explicit gaps (read-only)")
+    p.set_defaults(func=cmd_prospection)
 
     p = sub.add_parser("personality", help="personality report: conduct stability (lifetime/window action shares, drift L1, window-half split L1) + disposition causal reach (formed habits, counterfactual bypass traces), preferences, narrative claims with at-floor flags (read-only)")
     p.set_defaults(func=cmd_personality)

@@ -11,6 +11,85 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-16 — articles review, Domain 18 Prospection; selective-removal instrument assessed KEEP
+
+Domain 18 verdict PARTIAL, unchanged: at tick 1642 prospective_levels
+and concerns are empty, 0 open commitments/expectations/deferral items,
+26 expectations confirmed, prediction traces 0/132 events, EMA
+expectation sidecar 3 entries. The machinery (due-soon continuity
+influence, inbox-expectation resurfacing, deferral revisit jitter,
+learned EMA expectations) exists but nothing future-facing is populated;
+pre-deadline preparation and contingency response remain unexercised in
+vivo. Future-mentioning prose is not counted as prospection; no
+anticipation theater installed. Drift R 0.998, trigger KL 0.0350 nats.
+
+Selective-removal test instrument (shipped 2026-12-02, assess_after
+2026-12-16) assessed KEEP: 27 targeted tests passed including critic
+attack files; ship-time live verification stands; no revert signal.
+
+Mutation shipped (Domain 18 prospection instrument): new read-only
+`mind prospection` report (`calibos_mind/prospection.py` + CLI
+wiring) aggregating the existing future-facing signals in one
+readout — prospective levels (count and escaped keys), concerns
+with prospective:-prefixed count, commitments by status with
+due-soon under goals.py's definition and nearest due tick,
+expectations by status with lead-time min/max/mean and
+resolved-after-due, open deferral items, prediction-error traces
+with last-100 rate, and EMA expectation entries with maxima.
+Explicit gap lines: pre-deadline resource allocation and
+contingency-plan response are not measured; future-mentioning
+prose is not counted as prospection; no anxiety/dread claim.
+Measurement only: no anticipation mechanism, behaviour, or state
+installed; the command owns no sidecar and writes nothing.
+Undefined values (nearest due, lead stats, trace rate, EMA
+maxima) render undefined, never a quiet zero; malformed store or
+sidecar input raises ValueError before any report line. Live at
+tick 1642 it matches the review hand count (levels/concerns
+empty, 0 open commitments/expectations, 26 confirmed, traces
+0/132, EMA 3 entries). Assess after 2026-12-30.
+
+Fix round 2 (critic round 1, 4 failing tests, all fixed in code,
+no test weakened): (1) expectation due_tick beyond writer range
+(bit_length > 63) is now ValueError before any line instead of an
+OverflowError leaking from the lead-mean division — no writer
+takes a user-supplied expectation due offset, so huge is
+corruption; (2) commitment due_tick accepts any integer, because
+`mind intend --due N` stores tick + N for any N (negative =
+already late, huge prints fine; commitment math is integer-only)
+— the report no longer rejects writer-produced state;
+(3) deferral history entries are validated to the exact writer
+shape {tick, action[, note]} with tick <= store tick (the
+deferrals machinery only checked history is a list);
+(4) `cmd_prospection` converts AttributeError/TypeError/KeyError
+from the store load + snapshot — a payload section corrupted to
+the wrong type fails in the engine's from_dict before the
+report's own validation — into ValueError with no partial
+stdout, chained, scoped to that load step only so unrelated
+failures still propagate; engine and cartridge untouched.
+
+Fix round 3 (critic round 2, 12 failing tests, 3 defect classes,
+all fixed in code, no test weakened): (1) the store tick itself
+is now bounded to writer range (bit_length <= 63) in
+`prospection_report`, which also bounds every created/resolved
+tick validated against it — tick = created = 10**400 with a small
+due is ValueError, never an OverflowError leaking from the lead
+stats; no writer-produced state is rejected (the tick increments
+by one). (2) Lead-time mean is an exact `Fraction`, not a float:
+a single lead at the writer bound (due 2**63 - 1) previously
+averaged to float 2**63, above lead_max, and printed one tick
+high; the exact mean now lies in [min, max] and prints exactly
+(normal values unchanged, e.g. 3.00). (3) `cmd_prospection`
+pre-validates the raw payload sections (engine/concerns,
+endogenous/prospective_levels, continuity/commitments/
+expectations, plus engine/tick) from a read-only (mode=ro)
+payload read before `_subject()` — the loader silently rebuilt
+missing/falsy sections as empty and printed a full measured-zero
+report; missing/falsy/wrong-typed sections are now ValueError
+with zero stdout, duplicate JSON keys and non-finite constants
+in the payload reject likewise, and I/O-class failures (missing/
+unreadable DB, sqlite errors) propagate unmasked. Engine and
+cartridge untouched.
+
 ## 2026-12-15 — articles review, Domain 17 Goal structure; conflicts instrument assessed KEEP
 
 Domain 17 verdict PARTIAL, unchanged: the goal machinery is real and
