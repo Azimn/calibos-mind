@@ -11,6 +11,63 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-17 — articles review, Domain 19 Agency
+
+Domain 19 verdict PARTIAL, unchanged: at tick 1658 conduct is causal
+per tick (630 lifetime action-bearing ticks; 52 recorded counterfactual
+bypass traces, 9 in the last 100), but initiation is external (cron
+schedule; voluntary/wake/answered records parent-agent authored),
+persistent commitments initiate nothing in vivo (0 open, 0 self-authored
+ever), postponement-as-priority is unexercised (no deferrals sidecar,
+weariness 1.00 above both bucket gates, inbox 0), and refusals on record
+are stale-view policy, not priority (refused-stale-view 18 / answered 4 /
+lapsed 4 of 26 prompt expectations). No fake self-projects or theatrical
+disobedience installed.
+
+Mutation shipped (Domain 19 agency instrument): new read-only
+`mind agency` report (`calibos_mind/agency.py` + CLI wiring) separating
+initiation source (record counts by generated_by class, lifetime and
+last 100 ticks, summing to total; voluntary/wake/answered labelled
+parent-agent authored, cron initiation external and not in the store),
+commitment authorship (by actor/status, self-authored ever and open,
+nearest due tick; zero self-authored a measured zero), prompt-expectation
+outcomes (by status and outcome, refused-stale-view separated as
+stale-view policy from let-pass/deferred priority-structure outcomes),
+deferral/postponement state vs gate (absent sidecar the defined
+never-fired none with open items undefined-as-absent; present buckets
+with gate/open items, items by status, releases/decisions; current
+weariness by the existing composition with at/above-gate verdicts,
+default gates labelled when absent; inbox depth alongside), and conduct
+causal reach (lifetime/window action counts and shares, formed habits
+at/above bypass, bypass traces total + last 100 with the retained-window
+caveat). Explicit gap lines: self-started projects not measured,
+schedule/wake initiation external (cron), commitment-initiated action
+without redundant instruction not measured, refusal cause beyond the
+recorded outcome not inferred; no autonomy/disobedience claim.
+Measurement only: no mechanism, behaviour, or state installed; the
+command owns no sidecar and writes nothing. Malformed store or sidecar
+input raises ValueError before any report line. Assess after 2026-12-31.
+Critic round 1 fixes (same day, pre-ship): the expectation provenance
+class matches the writer stamp `expectation:<id>` (bare `expectation` /
+empty id are writer-impossible and stay visible under other); rendered
+count/share lists quote names (`"name" count`) so list framing is
+injective, not just per-string escaping; a non-finite float or absurd
+integer anywhere in the raw payload tree (e.g. `1e999`, even in an
+unread field) is malformed and raises ValueError with zero stdout.
+Critic round 2 fixes (same day, pre-ship): writer-shape discipline
+for every prefix class — `answered` requires the full
+`answered:<prompt-id>@<tick>` / `answered-external:<prompt-id>@<tick>`
+shape (empty id, missing `@tick`, non-tick suffix stay under other)
+and `echo/experience-ref` requires `experience-<n>` with canonical
+positive `n`; a bare `inbox:` key is not a prompt expectation
+(writer id `inbox:<prompt-id>`); a stored outcome string `(none)`
+is other-as-stored, not the None-outcome `(none)` bucket (likewise
+a stored `(none)` stamp is other, only a None stamp is the `(none)`
+class); the whole-tree absurd-integer scan exempts exactly
+commitment `due_tick` (`mind intend --due` stores any int, nearest
+due reported exactly) while absurd integers in unread fields still
+reject.
+
 ## 2026-12-16 — articles review, Domain 18 Prospection; selective-removal instrument assessed KEEP
 
 Domain 18 verdict PARTIAL, unchanged: at tick 1642 prospective_levels
