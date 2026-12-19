@@ -828,3 +828,33 @@ def test_no_shadowing_cmd_learning():
     src = _inspect.getsource(cli)
     assert src.count("def cmd_learning(") == 1
     assert src.count('add_parser("learning"') == 1
+
+
+# -- critic r2 (environment): empty learned preference target ------------
+
+def test_empty_learned_preference_target_counts_as_learned():
+    # Shared _preference_counts path: the engine's empty-tag shape
+    # (key "learned:", target "", learned=True) counts as learned
+    # in the learning report too, not just environment.
+    state = _state()
+    state["engine"]["preferences"]["learned:"] = {
+        "key": "learned:", "target": "", "valence": 0.3,
+        "confidence": 0.5, "learned": True, "updated_tick": 140}
+    assert _rep(state)["preferences"] == {"learned": 3,
+                                           "authored": 1}
+
+
+@pytest.mark.parametrize("key,target,learned", [
+    ("learned:", "", False),
+    ("quiet", "", False),
+    ("learned:tea", "", True),
+    ("tea", "", True),
+])
+def test_incoherent_empty_target_preferences_rejected(
+        key, target, learned):
+    state = _state()
+    state["engine"]["preferences"] = {key: {
+        "key": key, "target": target, "valence": 0.3,
+        "confidence": 0.5, "learned": learned, "updated_tick": 140}}
+    with pytest.raises(ValueError, match="malformed"):
+        _rep(state)

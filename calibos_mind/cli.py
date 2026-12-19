@@ -45,6 +45,7 @@ indefinitely. Quick reference:
     mind learning                          learning report: parameter-like (formed habits, preferences, narrative claims) vs memory-assisted (grown salience share R, expectation outcomes) + prediction-error traces (read-only)
     mind prospection                       prospection report: prospective levels, concerns, commitments/expectations, deferral buckets, prediction-error traces, EMA expectations + explicit gaps (read-only)
     mind agency                            agency report: initiation/provenance classes, commitment authorship, prompt-expectation outcomes (policy vs priority), deferral state vs weariness gate, conduct causal reach + explicit gaps (read-only)
+    mind environment                       environment report: setting state (location, present_others, sensorium channels), operational trace (per-need summed sensorium deltas, frozen-constant vs varied verdict), records by source, learned/authored preferences, associations + explicit gaps (read-only)
     mind personality                       personality report: conduct stability (lifetime/window action shares, drift L1, window-half split L1) + disposition causal reach (formed habits, bypass traces), preferences, narrative claims (read-only)
     mind mood                              mood-gain observability report: live residues and fast deviations, boosted-now ids in the live view, would-be-boosted ids if fast deviations settled, per-pressure reach counts (read-only)
     mind sensorium                         sensorium report: live channel values vs defaults, per-tick need deltas from the engine's _apply_sensorium, frozen-vs-varied verdicts, location (read-only)
@@ -480,14 +481,77 @@ def cmd_init(args):
     return 0
 
 
+def _parse_sensorium_arg(raw):
+    """Parse ``--sensorium light=0.1,temperature=0.3`` into a dict.
+
+    House-into-conduct v1 (2026-12-19, Domain 20 utilization
+    decision): the engine has always applied sensorium/location
+    event metadata, but no wrapper path ever sent any, so every
+    channel sat at its frozen default and location was never set.
+    This is the sending path. Values must be truthful readings the
+    operator actually has (the real sky, the real room), mapped to
+    the engine's 0..1 channels by the operator, never staged here:
+    unknown channels, non-finite or out-of-range values, and
+    duplicate channels refuse loudly instead of being clamped or
+    dropped into a quiet default.
+    """
+    from .sensorium import CHANNELS
+    parsed = {}
+    for part in raw.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        name, sep, value = part.partition("=")
+        name = name.strip()
+        if not sep or name not in CHANNELS:
+            raise ValueError(
+                f"unknown sensorium channel {name!r} "
+                f"(known: {', '.join(CHANNELS)})")
+        if name in parsed:
+            raise ValueError(f"duplicate sensorium channel {name!r}")
+        try:
+            number = float(value)
+        except ValueError:
+            raise ValueError(
+                f"sensorium {name} must be a number, got {value!r}")
+        if not math.isfinite(number) or not 0.0 <= number <= 1.0:
+            raise ValueError(
+                f"sensorium {name} must be finite and within "
+                f"0..1, got {value!r}")
+        parsed[name] = number
+    if raw.strip() and not parsed:
+        raise ValueError("--sensorium carried no channel=value pairs")
+    return parsed
+
+
 def cmd_note(args):
+    # Setting metadata (house-into-conduct v1): validate BEFORE the
+    # store is opened, so a refused setting records nothing and
+    # advances no tick.
+    try:
+        sensorium = _parse_sensorium_arg(getattr(args, "sensorium", "") or "")
+    except ValueError as exc:
+        print(f"refused — {exc}; nothing recorded.", file=sys.stderr)
+        return 1
+    location = (getattr(args, "location", "") or "").strip()
+    if (sensorium or location) and args.kind == "message":
+        # subject.message() has no metadata path; dropping the
+        # setting silently would fake a coupling that never landed.
+        print("refused — --location/--sensorium cannot ride a "
+              "message note; nothing recorded.", file=sys.stderr)
+        return 1
+    metadata = {}
+    if sensorium:
+        metadata["sensorium"] = sensorium
+    if location:
+        metadata["location"] = location
     subject = _subject()
     before = set(_record_map(subject))
     tags = tuple(t.strip() for t in args.tags.split(",") if t.strip()) if args.tags else ()
     if args.kind == "message":
         subject.message(args.source, args.text)
     else:
-        subject.enqueue(Event(args.kind, args.source, args.text, tags=tags, valence=args.valence))
+        subject.enqueue(Event(args.kind, args.source, args.text, tags=tags, valence=args.valence, metadata=metadata))
     _run_tick(subject)
     # Confirmation for the operator (2026-09-29): cmd_note used to print
     # only the tick line, leaving it ambiguous whether the note landed —
@@ -2802,6 +2866,112 @@ def cmd_agency(args):
     return 0
 
 
+def cmd_environment(args):
+    """Environment report (Domain 20): setting state, operational
+    trace, and the descriptive-vs-operational separation in one
+    readout — location (unknown is never set), present_others,
+    sensorium channels vs defaults with per-tick need deltas
+    (sensorium.py's computation, reused), per-need summed deltas
+    with a frozen-default-constant vs varied-wired verdict,
+    records by source (perception stated plainly; descriptive
+    place/object content in record text not counted and not
+    coupling), learned vs authored preferences, and association
+    count + max strength (undefined when none) — plus explicit
+    gap lines: no place/affordance field in the record schema,
+    conduct selection takes needs/pressures/habits only
+    (code-audit statement), no navigation/object-use outcome
+    recorded, setting variation never recorded so
+    identical-across-settings is untested, and no wrapper path
+    sends sensorium/location metadata (code-audit statement).
+    No attachment/territoriality/familiarity claim is made. It
+    installs no territoriality, staged location, or synthetic
+    sensorium event.
+
+    Read-only: the raw payload sections are pre-validated from a
+    mode=ro read before the subject is constructed (the loader
+    would otherwise default a missing location/present_others/
+    sensorium/preferences/associations section and rebuild a
+    missing workspace/records section as empty, printing
+    measured zeros), then environment_report() is a pure read of
+    one inspect() snapshot plus the cartridge sensitivities, and
+    the report dict is built in full before anything is printed,
+    so a malformed store raises before any partial report. Never
+    writes the store or any sidecar, mints none on a fresh
+    store, and owns no sidecar of its own — this command owns
+    no state, so any write would be a defect.
+    """
+    from .environment import (
+        environment_report,
+        format_environment_report,
+        validate_raw_payload,
+    )
+    # Pre-validate the raw payload sections before _subject():
+    # the engine loader silently defaults a missing
+    # location/present_others/sensorium/preferences/associations
+    # section (and a preference entry's missing learned/
+    # updated_tick fields) and rebuilds a missing or falsy
+    # workspace/records
+    # section as empty, so the inspect() snapshot alone cannot
+    # distinguish a corrupted store from a measured-empty one —
+    # it would print a full zero report (quiet zero). The
+    # payload is read read-only (mode=ro); missing/falsy/
+    # wrong-typed required sections raise ValueError with no
+    # stdout. I/O-class failures (missing/unreadable DB, sqlite
+    # errors) propagate unmasked — they are not
+    # malformed-payload findings.
+    import sqlite3
+    con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    try:
+        row = con.execute(
+            "SELECT payload FROM subject WHERE id = 1").fetchone()
+    finally:
+        con.close()
+    if row is None:
+        raise ValueError(
+            "malformed store: no subject snapshot (id=1) — "
+            "required sections are missing, not empty")
+    def _environment_no_duplicate_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"duplicate key {key!r}")
+            obj[key] = value
+        return obj
+    def _environment_no_constants(name):
+        raise ValueError(f"non-finite constant {name}")
+    try:
+        payload = json.loads(
+            row[0],
+            object_pairs_hook=_environment_no_duplicate_keys,
+            parse_constant=_environment_no_constants)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(
+            f"malformed store: payload is not valid JSON "
+            f"({exc})") from exc
+    validate_raw_payload(payload)
+    # Scope of this conversion, deliberately narrow: only the
+    # store load + snapshot of this read-only report. A payload
+    # section corrupted to the wrong type makes the engine's
+    # from_dict raise AttributeError / TypeError / KeyError
+    # during _subject(), before environment_report's own
+    # ValueError validation can run; malformed input must
+    # surface as ValueError with no partial stdout. Engine and
+    # cartridge stay untouched, and unrelated failures (OSError,
+    # sqlite errors, ...) still propagate unmasked. The
+    # original exception is chained.
+    try:
+        subject = _subject()
+        state = subject.inspect()
+    except (AttributeError, TypeError, KeyError) as exc:
+        raise ValueError(
+            f"malformed store: payload failed to load "
+            f"({type(exc).__name__}: {exc})") from exc
+    rep = environment_report(
+        state, subject.engine.cartridge.sensory_sensitivity)
+    print(format_environment_report(rep), end="")
+    return 0
+
+
 def cmd_personality(args):
     """Personality report (Domain 16): conduct stability (lifetime
     and trailing-window action shares, drift L1, window-half split
@@ -3512,6 +3682,12 @@ def main(argv=None):
     p.add_argument("--source", default="world")
     p.add_argument("--tags", default="")
     p.add_argument("--valence", type=float, default=0.0)
+    p.add_argument("--location", default="",
+                   help="where this actually happens (truthful setting, "
+                        "sent as engine location metadata)")
+    p.add_argument("--sensorium", default="",
+                   help="truthful channel readings as name=value pairs, "
+                        "e.g. temperature=0.30,light=0.10 (0..1)")
     p.set_defaults(func=cmd_note)
 
     p = sub.add_parser("heartbeat", help="let time pass")
@@ -3699,6 +3875,9 @@ def main(argv=None):
 
     p = sub.add_parser("agency", help="agency report: initiation/provenance classes, commitment authorship, prompt-expectation outcomes (policy vs priority), deferral state vs weariness gate, conduct causal reach + explicit gaps (read-only)")
     p.set_defaults(func=cmd_agency)
+
+    p = sub.add_parser("environment", help="environment report: setting state (location, present_others, sensorium channels), operational trace (per-need summed sensorium deltas, frozen-constant vs varied verdict), records by source, learned/authored preferences, associations + explicit gaps (read-only)")
+    p.set_defaults(func=cmd_environment)
 
     p = sub.add_parser("personality", help="personality report: conduct stability (lifetime/window action shares, drift L1, window-half split L1) + disposition causal reach (formed habits, counterfactual bypass traces), preferences, narrative claims with at-floor flags (read-only)")
     p.set_defaults(func=cmd_personality)

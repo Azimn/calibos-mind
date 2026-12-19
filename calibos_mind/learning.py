@@ -400,7 +400,12 @@ def _preference_counts(preferences: dict, tick: int) -> dict:
     authored (cartridge) preferences never carry the learned:
     namespace — a seed key claiming learned, a learned key
     targeting another tag, or a learned: key claiming authored is
-    not writer-produced and would inflate/deflate the count."""
+    not writer-produced and would inflate/deflate the count. The
+    one empty-target writer shape is the empty event tag:
+    ``_learn_preference`` mints key ``learned:`` with ``target=""``
+    and learned=True (cartridge loading rejects an empty authored
+    target), so that exact coherent shape counts as learned; every
+    other empty-target shape is malformed."""
     learned = authored = 0
     for key in preferences:
         if not isinstance(key, str) or not key:
@@ -424,7 +429,13 @@ def _preference_counts(preferences: dict, tick: int) -> dict:
                     f"malformed store: preference {key!r} is "
                     f"missing its {field!r} writer field")
         target = pref["target"]
-        if not isinstance(target, str) or not target:
+        # Empty target is writer-possible only as the coherent
+        # empty-tag learned shape (key "learned:", learned=True);
+        # the flag/coherence checks below still run on it.
+        empty_learned = (target == "" and key == "learned:"
+                         and pref["learned"] is True)
+        if not isinstance(target, str) or (not target
+                                           and not empty_learned):
             raise ValueError(
                 f"malformed store: preference {key!r} has no "
                 f"non-empty string 'target' "

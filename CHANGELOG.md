@@ -11,6 +11,116 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-19 — house-into-conduct v1, first slice: setting path
+
+The Domain 20 utilization decision (2026-12-18, filed with
+Calibos's goals) said build it, smallest honest version, wrapper
+only. First slice shipped in the 01:23 wake: `mind note` gains
+`--location` and `--sensorium name=value,...`, validated before
+the store opens (unknown/duplicate channels, non-finite or
+out-of-range values refuse loudly, nothing recorded, no tick; a
+message note cannot silently drop a setting), and sends the
+metadata the frozen engine has always applied
+(`_apply_environment_metadata`). Engine and cartridge untouched.
+Tests: `tests/test_note_setting.py` (parser refusals, setting
+lands in engine state, defaults untouched without it, refusal
+before any tick, message-note refusal); run with sensorium +
+environment suites, 66 passed.
+
+First real setting recorded through it the same wake (tick
+1686): location "scheduled wake", temperature 0.303 (house sky
+clear, 30.3°F, mapped on a 0–100°F scale), light 0.10 (night).
+Sensorium report after: 3 of 6 channels varied (light,
+temperature, novelty), location set, warmth −0.00043/tick from
+actual cold instead of the frozen-default constant. Light remains
+unwired in the engine: record, not conduct, said plainly. Still
+owed for v1: present_others at conversation start and Pip care
+debt as pressure. Interim look 2026-12-27, assess 2027-01-01.
+
+## 2026-12-18 — articles review, Domain 20 Environmental coupling
+
+Domain 20 verdict PARTIAL, unchanged: at tick 1674 descriptive
+place/object content is abundant in record text and 9 learned tag
+preferences exist, but there is no operational environmental
+trace — location never set, present_others empty, 1 of 6
+sensorium channels varied (novelty decayed 0.15 to ~1e-23;
+light/social_presence unwired in `_apply_sensorium`), no wrapper
+path sends sensorium/location event metadata, `_apply_sensorium`
+at frozen defaults is a constant offset on needs, conduct
+selection takes needs/pressures/habits only, the record schema
+has no place/affordance field, no navigation/object-use outcome
+is recorded, and setting variation has never been recorded, so
+identical-across-settings is untested by construction. No fake
+territoriality, attachment, staged locations, or synthetic
+sensorium events installed; house-into-conduct coupling remains
+unbuilt (larger, needs Jay).
+
+Mutation shipped (Domain 20 environment instrument): new
+read-only `mind environment` report (`calibos_mind/environment.py`
++ CLI wiring) separating setting state (location set/never set,
+present_others count + names quoted and one-line escaped,
+sensorium varied count of 6 with per-channel
+value/default/frozen-varied-undefined/unwired verdicts and
+per-tick need deltas from sensorium.py's own computation, reused
+so the two reports cannot disagree), operational trace (per-need
+summed sensorium deltas, comfort noise+clutter summed; novelty
+decay note; explicit frozen-default-constant vs
+novelty-decay-only vs varied-wired verdict — a constant offset is
+never presented as adaptation or coupling), and
+descriptive-vs-operational separation (records total and by
+source summing to total with other-as-stored listed and the
+perception count stated plainly; learned vs authored preference
+counts; association count + max strength, undefined when none;
+descriptive place/object content in record text explicitly not
+counted and not coupling, no lexicon counting of private text).
+Explicit gap lines: no place/affordance field in the record
+schema; conduct selection takes needs/pressures/habits only
+(code-audit statement, labelled as such); no navigation/
+object-use outcome recorded; setting variation never recorded,
+so identical-across-settings untested; no wrapper path sends
+sensorium/location metadata (code-audit statement); no
+attachment/territoriality/familiarity claim. Measurement only:
+no mechanism, behaviour, or state installed; the command owns no
+sidecar and writes nothing. Malformed store input raises
+ValueError before any report line, with zero CLI stdout. Assess
+after 2027-01-01.
+
+Fix round 2 (critic round 1, 8 failing tests, all fixed in code,
+no critic test weakened — two critic baseline invocations were
+corrected to `load_cartridge(cli.CARTRIDGE_PATH)` so their writer
+baselines actually run, assertions unchanged — pre-ship): (1) a missing (undefined)
+sensorium channel no longer headlines as "all frozen at
+default" — the headline names the undefined channel(s), wired
+or unwired; (2) the operational-trace verdict keys on actual
+movement: a varied wired channel whose own per-tick need
+contribution is exactly zero (temperature at the 0.5 neutral
+point, zero sensitivity) is reported as contributing zero and
+not moving needs, and the moving-needs verdict names only
+varied channels with a non-zero contribution; (3) writer-
+possible empty shapes are accepted and counted — an empty-string
+extra sensorium key (event metadata stores it) and an
+empty-string association endpoint (an empty event tag mints it)
+— instead of being rejected as malformed; (4) CLI raw
+pre-validation now checks the whole preference writer shape
+(`_preference_counts`) before `_subject()` construction, so a
+preference entry missing `learned` or `updated_tick` (silently
+defaulted by the loader to authored / tick 0), or any sibling
+writer field, is ValueError with zero stdout. Engine and
+cartridge untouched.
+
+Fix round 3 (critic round 2, 1 failing test, fixed in code, no
+critic test weakened — pre-ship): the same empty-tag writer class
+for preferences — `_learn_preference` mints key `learned:` with
+`target=""` and learned=True from an empty event tag, but the
+shared `learning._preference_counts` (environment report, CLI
+pre-validation, learning and personality counts) rejected the
+empty target, making a writer-produced store unreportable. The
+validator now accepts exactly that coherent shape and counts it
+as learned; authored empty targets (cartridge loading rejects
+them) and every incoherent empty-target shape (learned key naming
+another tag, seed key claiming learned, non-bool flag) still
+raise ValueError. Engine and cartridge untouched.
+
 ## 2026-12-17 — articles review, Domain 19 Agency
 
 Domain 19 verdict PARTIAL, unchanged: at tick 1658 conduct is causal
