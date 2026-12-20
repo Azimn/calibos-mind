@@ -587,7 +587,9 @@ def test_reset_clears_records_and_counter():
     assert tracker.records == []
     assert tracker.prediction_carrying_events == 0
     assert json.loads((tmp / "pe.json").read_text(encoding="utf-8")) == {
-        "records": [], "prediction_carrying_events": 0}
+        "records": [], "prediction_carrying_events": 0,
+        "aggregate": {"count": 0, "sum": 0.0, "max": None,
+                      "buckets": [0, 0, 0, 0, 0]}}
 
 
 def test_constructor_never_mints_sidecar():

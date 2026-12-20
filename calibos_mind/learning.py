@@ -31,8 +31,13 @@ Sections, with the Article 15 distinction as the headline:
    when every record ties), and expectation outcomes (confirmed /
    violated / expired / pending counts from continuity state).
 3. Prediction-error learning: prediction-carrying events,
-   suprathreshold traces, and the trace rate over the last 100
-   prediction-carrying events, from the prediction-errors sidecar.
+   suprathreshold traces, the trace rate over the last 100
+   prediction-carrying events, and the aggregate error
+   distribution since aggregate start (aggregate-count events,
+   never lifetime; mean/max undefined at aggregate count 0), from
+   the prediction-errors sidecar. A legacy sidecar without the
+   aggregate loads at count 0; a malformed aggregate raises
+   ValueError before any report line.
    The sidecar is read directly with the same validation discipline
    as decisions.py, deliberately NOT through
    ``PredictionErrorTracker``: that loader silently truncates to its
@@ -109,7 +114,17 @@ from .drift import drift_report
 from .goals import EXPECTATION_STATUSES
 from .habits import GROWTH_CAP, REMOVAL_FLOOR
 from .motivation import HABIT_FIRE_STRENGTH, is_at_floor
-from .prediction_errors import PREDICTION_ERROR_CAP, RATE_WINDOW, THRESHOLD
+from .prediction_errors import (
+    PREDICTION_ERROR_CAP,
+    RATE_WINDOW,
+    THRESHOLD,
+    _is_writer_int,
+    aggregate_report,
+    empty_aggregate,
+    format_aggregate_lines,
+    loads_sidecar_json,
+    validate_aggregate,
+)
 
 # The bypass threshold: a formed habit at/above this can bypass
 # deliberation (the frozen engine's habit-fire threshold, imported
@@ -701,6 +716,7 @@ def _read_prediction_errors(path, tick: int) -> dict:
         "window": 0,
         "window_traces": 0,
         "window_rate": None,
+        "aggregate": aggregate_report(empty_aggregate()),
     }
     if path is None:
         return absent
@@ -708,10 +724,13 @@ def _read_prediction_errors(path, tick: int) -> dict:
     if not path.exists():
         return absent
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        # Shared parse (prediction_errors.py): duplicate keys
+        # reject rather than last-wins overriding an earlier
+        # malformed value, and nesting deep enough to exhaust
+        # the JSON parser is malformed input, not a leaked
+        # RecursionError.
+        data = loads_sidecar_json(path.read_text(encoding="utf-8"))
     except (ValueError, OSError, RecursionError) as exc:
-        # RecursionError: nesting deep enough to exhaust the JSON
-        # parser is malformed input, not a leaked crash.
         raise ValueError(
             f"malformed prediction-errors sidecar at {path}: {exc}"
         ) from exc
@@ -725,19 +744,31 @@ def _read_prediction_errors(path, tick: int) -> dict:
                 f"malformed prediction-errors sidecar at {path}: "
                 f"'{section}' section is missing — a present sidecar "
                 f"without its section is malformed, not empty")
-    if set(data) != {"records", "prediction_carrying_events"}:
+    # Exact writer shape, with the aggregate optional only for
+    # legacy sidecars written before it existed (2026-12-19): a
+    # legacy sidecar loads at aggregate count 0, its events never
+    # claimed in the distribution. Any other top-level field is
+    # malformed, as before.
+    if set(data) not in ({"records", "prediction_carrying_events"},
+                         {"records", "prediction_carrying_events",
+                          "aggregate"}):
         raise ValueError(
             f"malformed prediction-errors sidecar at {path}: "
             f"unexpected top-level fields "
-            f"{_safe_repr(sorted(set(data) - {'records', 'prediction_carrying_events'}))} "
+            f"{_safe_repr(sorted(set(data) - {'records', 'prediction_carrying_events', 'aggregate'}))} "
             f"— the writer emits exactly records + "
-            f"prediction_carrying_events")
+            f"prediction_carrying_events + aggregate (aggregate "
+            f"absent only in legacy sidecars)")
     total = data["prediction_carrying_events"]
-    if not _is_int(total) or total < 0:
+    # Writer bound (2**63 - 1) on the total too, shared with
+    # the aggregate integers, the tracker loader, and
+    # prospection's pre-scan: observe() refuses to cross it,
+    # so a stored total past it has no writer.
+    if not _is_writer_int(total):
         raise ValueError(
             f"malformed prediction-errors sidecar at {path}: "
             f"'prediction_carrying_events' is not a non-negative "
-            f"integer (got {_safe_repr(total)})")
+            f"integer in writer range (got {_safe_repr(total)})")
     raw = data["records"]
     if not isinstance(raw, list):
         raise ValueError(
@@ -750,6 +781,7 @@ def _read_prediction_errors(path, tick: int) -> dict:
             f"{PREDICTION_ERROR_CAP} — observe() keeps only the "
             f"last {PREDICTION_ERROR_CAP} traces")
     ordinals = []
+    traces = []
     seen = set()
     prev_n = 0
     prev_tick = -1
@@ -849,6 +881,17 @@ def _read_prediction_errors(path, tick: int) -> dict:
         prev_n, prev_tick = n, entry_tick
         seen.add(n)
         ordinals.append(n)
+        traces.append((n, error))
+    # The shared strict aggregate validator (prediction_errors.py),
+    # after the records parse so it can cross-validate the
+    # aggregate against retained traces in its window: a
+    # malformed or trace-contradicting aggregate fails loud here,
+    # before any report line; a legacy sidecar without one
+    # reports count 0 with mean/max undefined and its
+    # pre-aggregate traces unclaimed.
+    aggregate = (validate_aggregate(data["aggregate"], total, path,
+                                    records=traces)
+                 if "aggregate" in data else empty_aggregate())
     window = min(RATE_WINDOW, total)
     if window == 0:
         window_traces = 0
@@ -863,6 +906,7 @@ def _read_prediction_errors(path, tick: int) -> dict:
         "window": window,
         "window_traces": window_traces,
         "window_rate": rate,
+        "aggregate": aggregate_report(aggregate),
     }
 
 
@@ -1085,7 +1129,7 @@ def format_learning_report(rep: dict) -> str:
     if not pred["present"]:
         lines.append(
             "    none — no prediction-errors sidecar; trace rate "
-            "undefined")
+            "undefined; error distribution undefined")
     else:
         lines.append(
             f"    prediction-carrying events: "
@@ -1103,6 +1147,7 @@ def format_learning_report(rep: dict) -> str:
                 f"prediction-carrying events): "
                 f"{pred['window_rate'] * 100:.1f}% "
                 f"({pred['window_traces']} traces)")
+        lines.extend(format_aggregate_lines(pred["aggregate"], "    "))
     lines.append(
         "  note: these counts are bookkeeping over existing "
         "signals, not evidence of felt learning; a floor claim is "

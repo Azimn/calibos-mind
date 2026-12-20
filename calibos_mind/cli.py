@@ -524,21 +524,94 @@ def _parse_sensorium_arg(raw):
     return parsed
 
 
+def _parse_present_others_arg(raw):
+    """Parse ``--present-others Jay,Kiki`` / ``--present-others none``.
+
+    House-into-conduct v1, present_others slice (2026-12-19): the
+    engine moves ``present_others`` only on person_arrived /
+    person_left events, and no wrapper path ever sent one, so the
+    list sat empty and loneliness homeostasis always took the
+    alone branch. ``None`` means the flag was not supplied (leave
+    presence as stored); ``none`` is an explicit truthful alone;
+    otherwise a comma list of who is actually here. Reserved
+    source names, duplicates, empty entries, and overlong names
+    refuse loudly, same discipline as the sensorium parser.
+    """
+    if raw is None:
+        return None
+    if raw.strip().lower() == "none":
+        return []
+    names = []
+    for part in raw.split(","):
+        name = part.strip()
+        if not name:
+            raise ValueError(
+                "--present-others carried an empty name; use "
+                "'none' for a truthful alone")
+        if name.lower() in {"self", "world", "system", "environment",
+                            "none"}:
+            raise ValueError(
+                f"--present-others name {name!r} is reserved")
+        if len(name) > 80:
+            raise ValueError(
+                f"--present-others name {name!r} is over 80 chars")
+        if name in names:
+            raise ValueError(f"duplicate present other {name!r}")
+        names.append(name)
+    return names
+
+
+# House-into-conduct v1, Pip care-debt slice (2026-12-19): the
+# exact description is the idempotency marker — at most one open
+# care-debt commitment ever exists, found by this string.
+PIP_CARE_DESCRIPTION = "Feed Pip (care debt: house fish needs feeding)"
+_PIP_CARE_STATES = {"content", "hungry", "danger"}
+
+
+def _parse_pip_care_arg(raw):
+    """Parse ``--pip-care content|hungry|danger``.
+
+    The wake briefing already reads live house state and reports
+    Pip content / hungry (unfed >= 1 day) / in danger (>= 2 days);
+    this flag carries that truthful coarse state into conduct.
+    Care debt enters as a commitment conduct can see (due-soon
+    continuity influence), never as a scripted feeling and never
+    as a fake need. ``None`` means not supplied (leave any open
+    care debt as stored); anything outside the three states
+    refuses loudly, same discipline as the other setting parsers.
+    """
+    if raw is None:
+        return None
+    state = raw.strip().lower()
+    if state not in _PIP_CARE_STATES:
+        raise ValueError(
+            f"--pip-care must be content, hungry, or danger, "
+            f"got {raw!r}")
+    return state
+
+
 def cmd_note(args):
     # Setting metadata (house-into-conduct v1): validate BEFORE the
     # store is opened, so a refused setting records nothing and
     # advances no tick.
     try:
         sensorium = _parse_sensorium_arg(getattr(args, "sensorium", "") or "")
+        present = _parse_present_others_arg(
+            getattr(args, "present_others", None))
+        pip_care = _parse_pip_care_arg(getattr(args, "pip_care", None))
     except ValueError as exc:
         print(f"refused — {exc}; nothing recorded.", file=sys.stderr)
         return 1
     location = (getattr(args, "location", "") or "").strip()
-    if (sensorium or location) and args.kind == "message":
+    if (sensorium or location or present is not None
+            or pip_care is not None) \
+            and args.kind == "message":
         # subject.message() has no metadata path; dropping the
         # setting silently would fake a coupling that never landed.
-        print("refused — --location/--sensorium cannot ride a "
-              "message note; nothing recorded.", file=sys.stderr)
+        print("refused — --location/--sensorium/--present-others/"
+              "--pip-care cannot ride a message note; "
+              "nothing recorded.",
+              file=sys.stderr)
         return 1
     metadata = {}
     if sensorium:
@@ -546,11 +619,109 @@ def cmd_note(args):
     if location:
         metadata["location"] = location
     subject = _subject()
+    # Presence reconciliation: the engine moves present_others only
+    # on person_arrived/person_left, so diff the truthful list
+    # against stored presence and enqueue the transitions ahead of
+    # the note itself, all consumed in this one tick (the runtime
+    # takes at most 8 queued events per tick; refuse a diff that
+    # would spill rather than land a partial presence). Source is
+    # "environment", not the person: being here is setting, not a
+    # contact event, so no relationship/last-contact update rides
+    # along. Refusal happens before anything is enqueued.
+    presence_events = []
+    if present is not None:
+        stored = list(subject.engine.state.present_others)
+        for name in stored:
+            if name not in present:
+                presence_events.append(Event(
+                    "person_left", "environment",
+                    f"{name} has left.",
+                    tags=("presence",),
+                    metadata={"person_id": name}))
+        for name in present:
+            if name not in stored:
+                presence_events.append(Event(
+                    "person_arrived", "environment",
+                    f"{name} is here.",
+                    tags=("presence",),
+                    metadata={"person_id": name}))
+        if not presence_events:
+            # No transition to record, but a supplied list is still
+            # a measured setting: leave a presence-check record so
+            # a truthful alone (or an unchanged company) is in the
+            # stream, not indistinguishable from never measured.
+            who = ", ".join(present) if present else "no one else"
+            presence_events.append(Event(
+                "observation", "environment",
+                f"Presence checked: {who} here.",
+                tags=("presence",),
+                metadata={"present_others": list(present)}))
+        # One slot is the note itself, one more if a care check
+        # rides along; the runtime takes at most 8 queued events.
+        presence_cap = 6 if pip_care is not None else 7
+        if len(presence_events) > presence_cap:
+            print("refused — --present-others would need "
+                  f"{len(presence_events)} presence transitions, "
+                  "more than one tick can carry beside the note; "
+                  "nothing recorded.", file=sys.stderr)
+            return 1
+    # Care-debt reconciliation: hungry/danger ensures exactly one
+    # open care-debt commitment (due inside the engine's due-soon
+    # window, so continuity influence can see it this tick);
+    # content resolves an open one as kept. Re-reporting the same
+    # state never duplicates the commitment — the care-check
+    # record below is the trace. Escalation hungry -> danger
+    # leaves the existing commitment untouched (no resolve-and-
+    # recreate, which would fake a kept promise); the danger
+    # check record carries the escalation. The commitment is
+    # written before the tick so conduct sees the debt in the
+    # same tick the check lands.
+    care_events = []
+    if pip_care is not None:
+        open_care = [c for c in
+                     subject.continuity.state.commitments.values()
+                     if c.description == PIP_CARE_DESCRIPTION
+                     and c.status in {"open", "overdue"}]
+        tick = subject.engine.state.tick
+        if pip_care == "content":
+            if open_care:
+                with subject._transaction():
+                    for c in open_care:
+                        subject.continuity.resolve_commitment(
+                            c.id,
+                            outcome="Pip content at care check "
+                                    "(fed inside his window)",
+                            kept=True, tick=tick)
+            care_events.append(Event(
+                "observation", "environment",
+                "Care checked: Pip is content.",
+                tags=("care-debt",),
+                metadata={"pip_care": pip_care}))
+        else:
+            if not open_care:
+                due = tick if pip_care == "danger" else tick + 2
+                importance = 0.95 if pip_care == "danger" else 0.7
+                with subject._transaction():
+                    subject.continuity.create_commitment(
+                        "self", PIP_CARE_DESCRIPTION,
+                        beneficiary="self", tick=tick,
+                        due_tick=due, importance=importance)
+            care_events.append(Event(
+                "observation", "environment",
+                f"Care debt: Pip is "
+                f"{'in danger' if pip_care == 'danger' else 'hungry'}"
+                f" and needs feeding.",
+                tags=("care-debt",),
+                metadata={"pip_care": pip_care}))
     before = set(_record_map(subject))
     tags = tuple(t.strip() for t in args.tags.split(",") if t.strip()) if args.tags else ()
     if args.kind == "message":
         subject.message(args.source, args.text)
     else:
+        for event in presence_events:
+            subject.enqueue(event)
+        for event in care_events:
+            subject.enqueue(event)
         subject.enqueue(Event(args.kind, args.source, args.text, tags=tags, valence=args.valence, metadata=metadata))
     _run_tick(subject)
     # Confirmation for the operator (2026-09-29): cmd_note used to print
@@ -2881,8 +3052,9 @@ def cmd_environment(args):
     conduct selection takes needs/pressures/habits only
     (code-audit statement), no navigation/object-use outcome
     recorded, setting variation never recorded so
-    identical-across-settings is untested, and no wrapper path
-    sends sensorium/location metadata (code-audit statement).
+    identical-across-settings is untested, and the wrapper path
+    now sends sensorium/location/present_others setting (mind
+    note, Dec 19 2026; code-audit statement).
     No attachment/territoriality/familiarity claim is made. It
     installs no territoriality, staged location, or synthetic
     sensorium event.
@@ -3130,7 +3302,10 @@ def cmd_predictions(args):
     on a fresh store. A corrupt sidecar raises ValueError (fail loud),
     like the other trackers.
     """
-    from .prediction_errors import PredictionErrorTracker
+    from .prediction_errors import (
+        PredictionErrorTracker,
+        format_aggregate_lines,
+    )
     tracker = PredictionErrorTracker(PREDICTION_ERRORS)
     rep = tracker.report()
     print("predictions — read-only")
@@ -3142,6 +3317,8 @@ def cmd_predictions(args):
         print(f"  trace rate (last {rep['window']} prediction-carrying "
               f"events): {rep['window_rate'] * 100:.1f}% "
               f"({rep['window_traces']} traces)")
+    for line in format_aggregate_lines(rep["aggregate"], "  "):
+        print(line)
     if not rep["recent"]:
         print("  recent traces: none")
     else:
@@ -3688,6 +3865,15 @@ def main(argv=None):
     p.add_argument("--sensorium", default="",
                    help="truthful channel readings as name=value pairs, "
                         "e.g. temperature=0.30,light=0.10 (0..1)")
+    p.add_argument("--present-others", default=None,
+                   help="who is actually here, comma-separated, or "
+                        "'none' for a truthful alone; reconciled "
+                        "against stored presence in the same tick")
+    p.add_argument("--pip-care", default=None,
+                   help="Pip's truthful care state from the house: "
+                        "content, hungry, or danger; hungry/danger "
+                        "ensures one open care-debt commitment, "
+                        "content resolves it as kept")
     p.set_defaults(func=cmd_note)
 
     p = sub.add_parser("heartbeat", help="let time pass")

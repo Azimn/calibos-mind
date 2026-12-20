@@ -42,9 +42,11 @@ Sections, all derived from existing state, no new state owned:
    (``DeferralTracker`` construction is a pure read); an absent
    sidecar is the defined none, minting nothing.
 6. Prediction-error traces: prediction-carrying events,
-   suprathreshold traces, and the last-100 rate, reusing
-   learning.py's strict sidecar reader (undefined at zero events,
-   never a quiet zero).
+   suprathreshold traces, the last-100 rate, and the aggregate
+   error distribution since aggregate start, reusing learning.py's
+   strict sidecar reader (undefined at zero events / aggregate
+   count 0, never a quiet zero; a malformed aggregate raises
+   ValueError before any report line).
 7. EMA expectation entries: count plus max count / max last_tick
    from the learned-expectation sidecar; absent is the defined
    none, present-but-empty reports measured zero with undefined
@@ -97,7 +99,10 @@ from .goals import (
     OPEN_COMMITMENT_STATUSES,
 )
 from .learning import _one_line, _read_prediction_errors
-from .prediction_errors import PREDICTION_ERROR_CAP
+from .prediction_errors import (
+    PREDICTION_ERROR_CAP,
+    format_aggregate_lines,
+)
 
 # Concern keys the prospective-feedback path mints.
 PROSPECTIVE_PREFIX = "prospective:"
@@ -898,7 +903,8 @@ def format_prospection_report(rep: dict) -> str:
     if not pred["present"]:
         lines.append(
             "  prediction-error traces: none — no "
-            "prediction-errors sidecar; trace rate undefined")
+            "prediction-errors sidecar; trace rate undefined; "
+            "error distribution undefined")
     else:
         lines.append(
             f"  prediction-error traces: "
@@ -917,6 +923,7 @@ def format_prospection_report(rep: dict) -> str:
                 f"prediction-carrying events): "
                 f"{pred['window_rate'] * 100:.1f}% "
                 f"({pred['window_traces']} traces)")
+        lines.extend(format_aggregate_lines(pred["aggregate"], "    "))
     ema = rep["ema_expectations"]
     if not ema["present"]:
         lines.append(

@@ -61,8 +61,10 @@ Sections, all derived from existing state, no new state owned:
    (code-audit statement, labelled as such, not a measured
    count); no navigation/object-use outcome recorded; setting
    variation is never recorded, so identical-across-settings is
-   untested; no wrapper path sends sensorium/location metadata
-   (code-audit statement). No attachment/territoriality/
+   untested; the wrapper path now sends sensorium/location/
+   present_others setting (mind note, Dec 19 2026), so that gap
+   is closed as a sending path, not as learned coupling. No
+   attachment/territoriality/
    familiarity claim.
 
 Fail-loud discipline (regression genome: silent defaults, silent
@@ -619,8 +621,10 @@ def format_environment_report(rep: dict) -> str:
             f"{_fmt_names(present['names'])}")
     else:
         lines.append(
-            "  present_others: 0 present (empty as stored; not "
-            "a measured setting)")
+            "  present_others: 0 present (empty as stored; a "
+            "measured alone and a never-set list look the same "
+            "in state, the presence-check record is in the "
+            "stream)")
     sensorium = rep["sensorium"]
     channels = sensorium["channels"]
     undefined = [c for c in CHANNELS
@@ -811,9 +815,9 @@ def format_environment_report(rep: dict) -> str:
         "(code-audit statement, not a measured count); no "
         "navigation/object-use outcome recorded; setting "
         "variation is never recorded, so "
-        "identical-across-settings is untested; no wrapper path "
-        "sends sensorium/location metadata (code-audit "
-        "statement)")
+        "identical-across-settings is untested; wrapper path "
+        "sends sensorium/location/present_others setting "
+        "(mind note, Dec 19 2026; code-audit statement)")
     lines.append(
         "  note: these counts are bookkeeping over existing "
         "state, not evidence of felt familiarity; no "

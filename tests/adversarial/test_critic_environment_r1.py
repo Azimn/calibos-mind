@@ -233,8 +233,8 @@ def test_exact_numbers_and_sensorium_equality():
     assert "descriptive place/object content in record text is NOT " \
         "counted" in out
     assert "code-audit statement, not a measured count" in out
-    assert "no wrapper path sends sensorium/location metadata " \
-        "(code-audit statement)" in out
+    assert "wrapper path sends sensorium/location/" \
+        "present_others setting" in out
 
 
 def test_frozen_and_novelty_decay_wording_never_adaptation():

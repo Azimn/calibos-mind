@@ -11,6 +11,130 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-19 — house-into-conduct v1, Pip care-debt slice
+
+Third slice, 13:23 wake, completing v1's three inputs. `mind note`
+gains `--pip-care content|hungry|danger`, carrying the truthful
+coarse state the wake briefing already reads from live house
+state. Hungry/danger ensures exactly one open care-debt
+commitment ("Feed Pip (care debt: house fish needs feeding)",
+actor self, due inside the engine's due-soon window — tick+2
+hungry, tick danger — importance 0.7/0.95), written before the
+note's tick so continuity influence sees the debt the same tick
+the check lands. Content resolves an open care debt as kept.
+Re-reporting never duplicates; escalation hungry -> danger
+leaves the commitment untouched (resolve-and-recreate would
+fake a kept promise) and rides the care-check record, which
+every supplied state leaves in the stream. Garbage states and
+message-note drops refuse before any tick; a care check riding
+beside presence transitions lowers the presence cap to 6 so
+the tick's 8-event budget is never exceeded. Care debt is a
+commitment conduct can see, not a scripted feeling and not a
+fake need; the wrapper never reads private house state itself.
+Engine and cartridge untouched. Tests:
+`tests/test_note_setting.py` (parser refusals, one idempotent
+commitment, content resolves as kept, care record, refusal
+before tick, message-note refusal) 35 passed; with sensorium +
+environment suites, 87 passed.
+
+First real care check recorded the same wake (tick 1695): Pip
+content, alone, location "scheduled wake", temperature 0.31
+(clear, 31°F). V1 inputs all wired; whether conduct mix differs
+by context is judged at the interim look 2026-12-27 and assess
+2027-01-01, not claimed today.
+
+## 2026-12-19 — prediction-error distribution aggregate (Domain 21)
+
+The daily Articles review found 0 suprathreshold traces over 145
+prediction-carrying events, and only the tail was retained: 0
+traces could not distinguish a well-calibrated EMA from an
+unreachable threshold or an over-smooth valence stream. Every
+observed error now folds into a bounded numeric aggregate in the
+same sidecar (`aggregate: {count, sum, max, buckets}` for
+[0,0.1) [0.1,0.2) [0.2,0.3) [0.3,0.45) [0.45,inf)); threshold,
+trace cap, and rate window unchanged, no staged errors (inserting
+errors would contaminate the evaluation). `mind predictions`,
+learning, and prospection report count/mean/max/buckets over
+aggregate-count events since aggregate start, never lifetime;
+mean/max undefined (null in the sidecar), never a quiet zero, at
+count 0. A legacy sidecar without the aggregate loads at count 0
+and accumulates from there, its pre-aggregate events never claimed
+in the distribution. One shared strict validator
+(`validate_aggregate`) serves the tracker loader and learning's
+exact-shape reader (prospection consumes through it): bucket sum,
+count vs total, mean within [0, max], max in the highest
+non-empty bucket, sum within bucket/max-implied bounds, exact
+fields — malformed aggregates raise ValueError before any report
+line. Critic round 1 hardened the same validator: it now also
+cross-validates the aggregate against retained traces inside its
+window (ordinals `total-count < n <= total` — top bucket holds at
+least those traces, max reaches the largest, sum fits their
+contribution within 4dp trace rounding; pre-aggregate traces stay
+unclaimed and load), `observe()` refuses before mutating at the
+aggregate integer bound (2^63-1) instead of minting an unloadable
+sidecar, and both readers share a duplicate-JSON-key-rejecting
+parse (`loads_sidecar_json`, deep nesting is ValueError, never
+RecursionError). Critic round 2 closed the symmetric direction:
+retained in-window traces must number exactly
+`min(top_bucket, cap)` (in-window traces are the newest overall,
+so eviction explains no other count — a top bucket claiming
+suprathreshold events whose traces are missing is
+writer-impossible), the tracker loader now rejects trace
+ordinals outside `1..total` and duplicate ordinals (matching
+learning/prospection), and the 2^63-1 writer bound applies to
+`prediction_carrying_events` itself in the tracker and learning
+readers, not only the aggregate integers. Legacy sidecars and
+writer-produced shapes (eviction at cap, pre-window boundary
+trace, rounding-edge streams) still load. Read paths never
+write or mint; dream ticks never observe; `init --force`
+clears the aggregate with the
+sidecar. Engine and cartridge untouched. Tests:
+`tests/test_prediction_error_aggregate.py` (seeded buckets incl.
+boundaries, subthreshold-only, legacy, fresh, malformed matrix in
+every reader, read-only, reset/init, determinism) plus
+`tests/adversarial/test_critic_prediction_aggregate_r1.py`
+(7 tests: int-bound observe, trace-contradicting aggregates at
+full/window coverage, max/top-bucket below in-window traces,
+deep nesting, duplicate aggregate key — rejected in tracker,
+learning, prospection, and CLI with zero stdout) plus
+`tests/adversarial/test_critic_prediction_aggregate_r2.py`
+(10 tests: converse trace coherence at full coverage and short
+of cap, ordinal past total, duplicate ordinal, total past the
+writer bound — rejected everywhere; guards for nested duplicate
+keys, pre-window boundary, eviction at cap, rounding-edge
+writer stream, max within trace rounding). Targeted
+aggregate/prediction/learning/prospection suites plus their
+adversarial critic files (incl. r1+r2): 249 passed, 4 skipped.
+Full suite 2531 passed, 4 skipped, 1 xfailed before critic
+round 1; not rerun after rounds 1-2.
+Assess 2027-01-02.
+
+## 2026-12-19 — house-into-conduct v1, present_others slice
+
+Second daily goal, 07:23 morning wake. `mind note` gains
+`--present-others Jay,Kiki` / `--present-others none`: the
+truthful list is diffed against stored presence and the
+transitions ride the same tick as person_arrived/person_left
+events (source "environment": presence is setting, not a contact
+event, so no relationship/last-contact update rides along). A
+supplied list with no transitions still leaves a presence-check
+record, so a measured alone is in the stream and not
+indistinguishable from never measured. Reserved/duplicate/empty
+names refuse before any tick; a message note cannot drop a
+presence setting; a diff needing more than 7 transitions refuses
+rather than landing partial presence (runtime takes 8 queued
+events per tick, one is the note). The environment report's gap
+line no longer claims no wrapper path sends setting metadata,
+and its empty-presence line now says a measured alone and a
+never-set list look the same in state. Engine and cartridge
+untouched. Tests: note-setting + sensorium + environment suites,
+102 passed.
+
+First real presence setting recorded the same wake (ticks
+1690-1691): alone at the scheduled wake, location set,
+temperature 0.31 (clear, 31°F). Still owed for v1: Pip care-debt
+pressure. Interim look 2026-12-27, assess 2027-01-01.
+
 ## 2026-12-19 — house-into-conduct v1, first slice: setting path
 
 The Domain 20 utilization decision (2026-12-18, filed with
