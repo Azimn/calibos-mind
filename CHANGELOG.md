@@ -11,6 +11,76 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-20 — causality audit report (Domain 22, Internal causality)
+
+New read-only `mind causality` (`calibos_mind/causality.py`): the
+causal/decorative/untested split for represented states in one
+report, composing the existing instruments rather than re-parsing —
+formed-habit bypass traces (decisions data), state-congruent and
+mood-residue gain firings/near-miss/would-be (gains ledger + mood
+report), relationship familiarity distinctness and max contact gap
+(relationships data), narrative claims at floor (learning claim
+validator, `is_at_floor`: 0.501 at floor, 0.502 not), and sensorium
+channels varied vs frozen (sensorium data). Classification rules are
+pure functions of the composed numbers: bypass/state-congruent
+causal iff count > 0; mood-residue decorative iff 0 firings with
+would-be > 0; familiarity decorative/frozen iff a single distinct
+value across >= 2 relationships; claims decorative/at-floor iff all
+at floor (above-floor and below-floor counted separately, both
+untested, never priorities); sensorium
+decorative iff every channel frozen, frozen channels listed as
+decorative constants, not adaptation. An absent gains ledger is
+labelled never-fired, distinct from a present ledger's measured
+zero; undefined gaps/would-be/margin-mean stay undefined, never
+quiet zeros. Explicit gap lines always print: renderer/LLM
+override unconstrained (absent), functional causal contribution
+only (no intrinsic physical causality or integrated-information
+claim, the V4 boundary), attention replay and removal-test named as
+intervention instruments this report does not run. No new state, no
+sidecar, no writes; strict-JSON pre-checks (duplicate keys,
+non-finite constants) on the payload and relied-on sidecars before
+subject construction, malformed input raises ValueError with zero
+stdout. Engine and cartridge untouched. Tests:
+`tests/test_causality.py` 37 passed (seeded exact numbers/classes,
+classification boundaries, absent vs present-empty, malformed,
+read-only/dream/determinism, --help). Critic round 1 fixes (same
+day): a present sidecar containing JSON `null` (or any non-object
+top level) is malformed, never conflated with absent/never-fired
+(absent is now a distinct sentinel in the strict-JSON pre-check);
+below-floor claims get their own evidence bucket and label instead
+of being counted above floor; mixed-type relationship ids raise
+ValueError instead of leaking TypeError from `sorted()`;
+`mood_inputs` records/view_ids of None raise ValueError and
+iterator concepts are materialized during validation so the
+would-be count cannot silently zero; mood residues are validated
+overflow-safely before subject construction (a huge-int residue
+was an OverflowError leak from MoodTracker's number check), and
+the CLI loader conversion also covers OverflowError. Critic tests
+`tests/test_critic_causality_r1.py` 16 passed; adjacent
+mood/relationships/gains suites 138 passed. Critic round 2 fixes
+(same day): the CLI now strict-JSON pre-validates, on the
+causality path only, every sidecar subject construction loads
+(salience, interoception, familiarity, ambivalence, habits,
+dormancy, expectations, prediction errors) before `_subject()` —
+the salience/interoception/familiarity trackers silently
+defaulted a present `null` top level to absent, so a corrupt
+sidecar printed a clean full report; present non-object now
+raises ValueError with zero stdout and the file is never reset,
+other commands' tracker behavior unchanged. A dict passed as
+mood `view_ids`, record `concepts`, or `records` is a wrong type
+(ValueError), never silently iterated by its keys. A gains
+near-miss count beyond writer-int range (`bit_length > 63`, the
+`2**63 - 1` tree-check bound; near-miss is a per-tick count
+bounded by records in view) is malformed on the causality path
+only — `gains._validate_near_miss` untouched. Tests:
+`tests/test_causality.py` 47 passed (incl. round-2 regressions),
+critic r1 16 + r2 179 passed, adjacent
+gains/mood/ambivalence/dormancy/expectation/familiarity/habits/
+interoception/prediction-errors/sidecar-guard suites 314 passed.
+Live `mind causality` at tick 1707 matches the pass hand counts
+(bypass 61/12, state-congruent 173, mood 0 firings/28 would-be,
+familiarity 0.0550 x4 frozen, claims 2/2 at floor).
+
 ## 2026-12-19 — house-into-conduct v1, Pip care-debt slice
 
 Third slice, 13:23 wake, completing v1's three inputs. `mind note`

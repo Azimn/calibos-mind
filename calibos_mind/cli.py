@@ -49,6 +49,7 @@ indefinitely. Quick reference:
     mind personality                       personality report: conduct stability (lifetime/window action shares, drift L1, window-half split L1) + disposition causal reach (formed habits, bypass traces), preferences, narrative claims (read-only)
     mind mood                              mood-gain observability report: live residues and fast deviations, boosted-now ids in the live view, would-be-boosted ids if fast deviations settled, per-pressure reach counts (read-only)
     mind sensorium                         sensorium report: live channel values vs defaults, per-tick need deltas from the engine's _apply_sensorium, frozen-vs-varied verdicts, location (read-only)
+    mind causality                         causality audit: represented states classified causal/decorative/untested from bypass traces, gain ledger, familiarity, narrative claims, sensorium channels + explicit gaps (read-only)
     mind consolidate [--list]          dry-run consolidation scan (read-only); dedup/supersede/flag proposals to journal
     mind consolidate --accept <id>...  accept proposal(s): archive losers with written reasons
     mind consolidate --reject <id> --reason "..."
@@ -3293,6 +3294,153 @@ def cmd_sensorium(args):
     return 0
 
 
+def cmd_causality(args):
+    """Causality audit report (Domain 22): which represented states
+    have measured causal work vs which are decorative vs untested —
+    formed-habit bypass traces, state-congruent and mood-residue
+    gain firings (ledger + near-miss + mood would-be), relationship
+    familiarity distinctness and max contact gap, narrative claims
+    at floor, sensorium channels varied vs frozen — plus explicit
+    gap lines: renderer/LLM override unconstrained (absent),
+    functional contribution only (no intrinsic physical causality
+    or integrated-information claim), and attention replay /
+    removal-test named as intervention instruments this report
+    does not run. It installs no mechanism and fakes no
+    intervention result.
+
+    Read-only: the raw payload sections, the counterfactual,
+    gains, and mood sidecars, and every other sidecar subject
+    construction loads (salience, interoception, familiarity,
+    ambivalence, habits, dormancy, expectations, prediction
+    errors) are strict-JSON pre-validated from read-only reads
+    before the subject is constructed (the loader, the composed
+    sidecar parsers, and some construction trackers would
+    otherwise default a missing section or a present non-object
+    top level, or last-win a duplicate key, printing a quiet
+    zero), then causality_report() composes the existing
+    instruments as a pure read and the report dict is built in
+    full before anything is printed, so malformed input raises
+    ValueError with no partial stdout. Never writes the store or
+    any sidecar, mints none on a fresh store, and owns no sidecar
+    of its own — this command owns no state, so any write would
+    be a defect. An absent gains ledger renders never-fired,
+    distinct from a present ledger's measured zero. No live view
+    is built: the mood would-be count excludes records firing now
+    whether or not they are in the view (mood_report's gain-scoped
+    exclusion), so view ids cannot change it.
+    """
+    from .causality import (
+        _strict_json_file,
+        causality_report,
+        format_causality_report,
+        validate_mood_sidecar,
+        validate_raw_payload,
+    )
+    # Pre-validate before _subject() (cmd_environment precedent):
+    # duplicate keys / non-finite constants in the payload or a
+    # relied-on sidecar, and sections the loader defaults, raise
+    # ValueError with no stdout. I/O-class failures (missing or
+    # unreadable DB, sqlite errors) propagate unmasked.
+    import sqlite3
+    con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    try:
+        row = con.execute(
+            "SELECT payload FROM subject WHERE id = 1").fetchone()
+    finally:
+        con.close()
+    if row is None:
+        raise ValueError(
+            "malformed store: no subject snapshot (id=1) — "
+            "required sections are missing, not empty")
+
+    def _causality_no_duplicate_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"duplicate key {key!r}")
+            obj[key] = value
+        return obj
+
+    def _causality_no_constants(name):
+        raise ValueError(f"non-finite constant {name}")
+
+    try:
+        payload = json.loads(
+            row[0],
+            object_pairs_hook=_causality_no_duplicate_keys,
+            parse_constant=_causality_no_constants)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(
+            f"malformed store: payload is not valid JSON "
+            f"({exc})") from exc
+    validate_raw_payload(payload)
+    _strict_json_file(COUNTERFACTUAL, "counterfactual")
+    _strict_json_file(GAINS, "gain-firings")
+    validate_mood_sidecar(MOOD)
+    # Every other sidecar _subject() construction loads, same
+    # narrow pre-check, scoped to this command: the salience,
+    # interoception, and familiarity trackers silently default a
+    # present non-object top level (null) to absent, so without
+    # this a corrupt sidecar would print a clean full report over
+    # silently-defaulted state. Present non-object (or duplicate
+    # keys / non-finite constants) raises ValueError here, before
+    # construction, zero stdout, file never reset or rewritten.
+    # The remaining five already fail loud in their trackers;
+    # pre-validating them too keeps the invariant uniform on this
+    # path. Tracker/_subject behavior for other commands is
+    # deliberately unchanged. (Archive availability and the
+    # proposals journal are not read on this path: construction
+    # only threads their paths, and no view is built.)
+    for _path, _label in (
+            (SALIENCE, "salience"),
+            (INTEROCEPTION, "interoception"),
+            (FAMILIARITY, "familiarity"),
+            (AMBIVALENCE, "ambivalence"),
+            (HABITS, "habits-formed"),
+            (DORMANCY, "authored-dormancy"),
+            (EXPECTATIONS, "expectations"),
+            (PREDICTION_ERRORS, "prediction-errors")):
+        _strict_json_file(_path, _label)
+    # Narrow conversion, cmd_environment precedent: a payload
+    # section corrupted to the wrong type makes the engine loader
+    # raise AttributeError / TypeError / KeyError during
+    # _subject(), and a huge-int value in a sidecar a tracker
+    # loads there leaks OverflowError from its math.isfinite
+    # number check (the mood residue is pre-validated above;
+    # this covers the other trackers _subject constructs).
+    # Malformed input surfaces as ValueError with no partial
+    # stdout. Unrelated failures propagate unmasked.
+    try:
+        subject = _subject()
+        state = subject.inspect()
+    except (AttributeError, TypeError, KeyError,
+            OverflowError) as exc:
+        raise ValueError(
+            f"malformed store: payload failed to load "
+            f"({type(exc).__name__}: {exc})") from exc
+    ws = subject.workspace
+    tracker = getattr(ws, "mood_tracker", None)
+    if tracker is None:
+        mood_inputs = None
+    else:
+        provider = getattr(ws, "mood_provider", None)
+        mood_state = provider() if provider is not None else None
+        if not (isinstance(mood_state, tuple)
+                and len(mood_state) == 2):
+            raise ValueError(
+                "malformed mood state: tracker configured but the "
+                "provider returned no (residues, fast_deviations) "
+                "pair — would-be is unavailable, never a quiet zero")
+        residues, fast = mood_state
+        mood_inputs = (residues, fast, ws.records, ())
+    rep = causality_report(
+        state, counterfactual_path=COUNTERFACTUAL,
+        gains_path=GAINS, mood_inputs=mood_inputs,
+        sensitivities=subject.engine.cartridge.sensory_sensitivity)
+    print(format_causality_report(rep), end="")
+    return 0
+
+
 def cmd_predictions(args):
     """Prediction-error report (Domain 21): the engine's own surprise, observed.
 
@@ -4075,6 +4223,8 @@ def main(argv=None):
     p.set_defaults(func=cmd_gains)
     p = sub.add_parser("sensorium", help="sensorium report: live channel values vs defaults, per-tick need deltas from the engine's _apply_sensorium, frozen-vs-varied verdicts, location (read-only)")
     p.set_defaults(func=cmd_sensorium)
+    p = sub.add_parser("causality", help="causality audit: represented states classified causal/decorative/untested from bypass traces, gain ledger, familiarity, narrative claims, sensorium channels + explicit gaps (read-only)")
+    p.set_defaults(func=cmd_causality)
 
     p = sub.add_parser("predictions", help="prediction-error traces: counts, trace rate over the last 100 prediction-carrying events, recent + largest errors (read-only)")
     p.set_defaults(func=cmd_predictions)
