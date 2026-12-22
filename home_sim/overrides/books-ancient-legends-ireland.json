@@ -1,0 +1,11 @@
+{
+  "books": [
+    {
+      "author": "Lady Francesca Speranza Wilde",
+      "blurb": "Gift from Jay, December 21, 2026, just because, second book of the solstice evening. Jay's note: a free public-domain collection of Irish and Celtic seasonal folklore, winter solstice customs, and traditional charms. Text: Project Gutenberg 61436, https://www.gutenberg.org/files/61436/61436-h/61436-h.htm",
+      "file": "library/ancient-legends-ireland-wilde.txt",
+      "id": "ancient-legends-ireland",
+      "title": "Ancient Legends, Mystic Charms & Superstitions of Ireland"
+    }
+  ]
+}

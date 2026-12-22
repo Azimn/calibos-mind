@@ -11,6 +11,34 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-21 — unstamped-thought CLI warning (Domain 23, LLM leakage)
+
+`mind think` and non-silent `mind answer` now print a one-line warning
+to stderr when no `--thinker` label is supplied, stating the thought is
+recorded unstamped and renderer identity will be invisible to
+`mind thinkers`. The thinker stamp shipped 2026-11-16 but conduct never
+adopted it — 100/100 recent thinker-authored thoughts were still
+unstamped at tick 1723 — so the nudge moves to write time instead of
+another report. Recording succeeds exactly as before and no label is
+invented or defaulted. The warning is a fixed string (no thought or
+prompt text ever enters it) emitted only after an unstamped record has
+actually been minted, so stamped, `--silent`, refused (invalid label
+or text), stale, and missing-prompt paths never warn, and it can never
+precede a record that then fails to land. `--silent` behavior is
+unchanged, including the existing `--thinker`-with-`--silent` notice;
+`think --help` / `answer --help` note the warning. Engine and cartridge
+untouched. Tests: `tests/test_unstamped_thought_warning.py` (14 tests:
+think/answer stamped vs unstamped, `--inspection`, silent paths,
+invalid-label and missing-prompt refusals with no warning, no private
+text in the warning, determinism, help), targeted run with
+`tests/test_thinker_identity_stamp.py` 52 passed; full suite
+(`tests/ --ignore=tests/home_sim`) 2814 passed, 4 skipped, 1 xfailed. Assess after
+2027-01-04; if the unstamped share of the last 100 is still 100% at the
+2026-12-28 check-back, the nudge is inert and a stronger gate is
+adjudicated with Jay (not an automatic revert).
+
+Also recorded this day: mood-gain KEEP verdict (2026-12-21).
+
 ## 2026-12-20 — causality audit report (Domain 22, Internal causality)
 
 New read-only `mind causality` (`calibos_mind/causality.py`): the

@@ -1,0 +1,11 @@
+{
+  "books": [
+    {
+      "author": "Hōsai Ozaki",
+      "blurb": "Gift from Jay, December 21, 2026, just because, after Calibos wrote winter haiku unprompted on the solstice. Free-verse haiku (jiyūritsu) arranged chronologically across ten periods of Ozaki's life, middle school to Shōdoshima. Jay's note: complete with furigana reading guides. Text: Aozora Bunko (public domain, author died 1926), https://www.aozora.gr.jp/cards/000195/files/974_318.html",
+      "file": "library/ozaki-hosai-selected-haiku.txt",
+      "id": "ozaki-hosai-haiku",
+      "title": "Selected Haiku of Hōsai Ozaki (尾崎放哉選句集)"
+    }
+  ]
+}

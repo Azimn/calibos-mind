@@ -1347,6 +1347,24 @@ def _normalize_prompt_id(pid: str) -> str:
     return pid if pid.startswith("prompt-") else f"prompt-{pid}"
 
 
+# Domain 23 (LLM leakage), 2026-12-21: the thinker stamp shipped
+# 2026-11-16 but conduct never adopted it (100/100 recent
+# thinker-authored thoughts unstamped). Warn at write time — only
+# after an unstamped think/answer record has actually been minted, so
+# refused, stale, silent, and stamped paths never warn, and the
+# warning can never precede a record that then fails to land. The
+# text is a fixed string: no thought or prompt content ever enters it,
+# and no label is invented or defaulted.
+_UNSTAMPED_WARNING = (
+    "warning: no --thinker label supplied; this thought is recorded "
+    "unstamped and renderer identity will be invisible to "
+    "`mind thinkers`.")
+
+
+def _warn_unstamped():
+    print(_UNSTAMPED_WARNING, file=sys.stderr)
+
+
 def cmd_answer(args):
     from .provider import InboxCognition, StalePromptError, check_prompt_fresh
     from .subject import validate_thinker_label, validate_thought_text
@@ -1463,6 +1481,8 @@ def cmd_answer(args):
         print(f"{args.id}: refused — {exc}; nothing recorded.")
         return 1
     assert tid is not None
+    if thinker is None:
+        _warn_unstamped()
     # Answering is engagement: the thought mattered. Refresh the record map
     # after injection (it was captured before), mirroring cmd_think.
     r = _record_map(subject).get(tid)
@@ -1504,6 +1524,8 @@ def cmd_think(args):
     except ValueError as exc:
         print(f"refused — {exc}; nothing recorded.")
         return 1
+    if getattr(args, "thinker", None) is None:
+        _warn_unstamped()
     # A voluntary thought is revealed preference: it mattered.
     r = _record_map(subject).get(tid)
     if r is not None:
@@ -4053,7 +4075,9 @@ def main(argv=None):
     p.add_argument("--thinker", default=None, metavar="LABEL",
                    help="stamp the answering host's free-text label "
                         "(e.g. a model identifier) on the recorded "
-                        "thought as provenance; refused with --silent")
+                        "thought as provenance; refused with --silent; "
+                        "without it, a warning notes the thought is "
+                        "recorded unstamped")
     p.set_defaults(func=cmd_answer)
 
     p = sub.add_parser("think", help="record a voluntary thought")
@@ -4061,7 +4085,8 @@ def main(argv=None):
     p.add_argument("--thinker", default=None, metavar="LABEL",
                    help="stamp the thinking host's free-text label "
                         "(e.g. a model identifier) on the recorded "
-                        "thought as provenance")
+                        "thought as provenance; without it, a warning "
+                        "notes the thought is recorded unstamped")
     p.add_argument("--inspection", action="store_true",
                    help="stamp the thought as an inspection report "
                         "(generated_by=\"voluntary:inspection\"): the thinker "
