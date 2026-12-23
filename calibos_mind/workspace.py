@@ -332,7 +332,7 @@ class CalibosWorkspace(SubjectiveWorkspace):
     # zero-gain case, not a silent default).
     mood_provider = None
     # Callable returning the set of record ids party to a PENDING
-    # contradiction-flag proposal (see calibos_mind/contradiction.py).
+    # contradiction-flag or supersede proposal (see contradiction.py).
     # Attached by CalibosSubject from the proposals journal, read once
     # per view like mood_provider. None -> no flagged records, the gain
     # is exactly 0 (the defined zero-gain case, not a silent default).
@@ -441,7 +441,7 @@ class CalibosWorkspace(SubjectiveWorkspace):
             self._last_view_mood_fast = (
                 dict(mood_fast) if isinstance(mood_fast, dict)
                 else mood_fast)
-            # Contradiction-flag surfacing (Domain 24): read once per
+            # Unresolved-constraint surfacing (Domain 24): read once per
             # view, like the mood state above. A malformed provider
             # return reads as no flagged records — the gain function
             # itself is also malformed-safe, so a bad provider can never
@@ -471,11 +471,11 @@ class CalibosWorkspace(SubjectiveWorkspace):
                     # Fires only for a settled pressure with an elevated
                     # residue, so it cannot duplicate the live-spike gain.
                     + mood_residue_boost_for(r, mood_residues, mood_fast)
-                    # Contradiction-flag retrieval gain (Domain 24):
+                    # Unresolved-constraint retrieval gain (Domain 24):
                     # flat, purely additive, same discipline as the gains
                     # above. Fires for a record party to a pending
-                    # contradiction-flag proposal, so the thinker meets
-                    # both sides of its own unresolved conflict.
+                    # contradiction-flag or supersede proposal, so the
+                    # thinker meets both sides of the unresolved pair.
                     # flagged_ids None -> exactly 0 (defined zero-gain).
                     + contradiction_boost_for(r, flagged_ids),
                     r.tick),

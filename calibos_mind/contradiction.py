@@ -1,4 +1,4 @@
-"""Contradiction-flag surfacing into the view (Domain 24).
+"""Unresolved-constraint surfacing into the view (Domain 24).
 
 Domain 24 (Excessive coherence), cycle 2, 2026-11-17: the store holds real
 mess underneath polished waking prose — 18 contradiction-flag proposals
@@ -11,9 +11,21 @@ surface into the view, so the thinker confronts both sides of its own
 unresolved conflict and whatever confusion follows is earned, not
 performed.
 
+Widened 2026-12-22 (Domain 24 again): the contradiction flags were all
+adjudicated (0 pending / 19 rejected), so the surfacing gain had gone
+inert, while 20 PENDING ``supersede`` proposals over 27 records remained
+— an older statement and its newer restatement both live in the store,
+neither marked, so either could be narrated tidily without the pair
+ever meeting. Pending supersede parties now surface on the same terms:
+this is unresolved-constraint surfacing, not only contradiction. Dedup
+proposals are deliberately NOT included: they are a frequency signal,
+not an unresolved restatement, and their pending count (1475 at the
+time) would flood the view.
+
 Design rules (mirroring mood.py / statecongruence.py):
 - Provider ``flagged_record_ids`` returns the set of record ids party to
-  a PENDING ``contradiction-flag`` proposal in the proposals journal
+  a PENDING ``contradiction-flag`` or ``supersede`` proposal in the
+  proposals journal
   (``calibos_mind/consolidate.py``: ``load_journal`` with
   ``restore=False`` plus a pending filter). The provider reads only; it
   never writes the journal. A missing proposals directory, a
@@ -53,15 +65,25 @@ import io
 
 from .consolidate import load_journal
 
-# Flat retrieval nudge for contradiction-flagged records. Same scale as
-# MOOD_BOOST / STATE_CONGRUENT_BOOST: meaningful against live activations
-# (roughly -2.7 .. +3.2) without being dominant. Gains may stack per
-# existing precedent (self, familiarity, state-congruent, mood).
+# Flat retrieval nudge for records party to an unresolved constraint
+# (pending contradiction-flag or supersede). Same scale as MOOD_BOOST /
+# STATE_CONGRUENT_BOOST: meaningful against live activations (roughly
+# -2.7 .. +3.2) without being dominant. Gains may stack per existing
+# precedent (self, familiarity, state-congruent, mood).
 CONTRADICTION_BOOST = 0.5
+
+# Proposal kinds whose pending parties surface into the view. Dedup is
+# explicitly absent (frequency signal, would flood the view); any other
+# or unknown kind never surfaces.
+SURFACED_KINDS = frozenset({"contradiction-flag", "supersede"})
 
 
 def contradiction_boost_for(record, flagged_ids) -> float:
-    """Flat retrieval nudge for a contradiction-flagged record.
+    """Flat retrieval nudge for an unresolved-constraint party record.
+
+    (Name kept from the 2026-11-17 contradiction-only mechanism; the
+    flagged set now also carries pending supersede parties — see the
+    module docstring. The gain itself is unchanged.)
 
     Returns CONTRADICTION_BOOST when ``record.id`` is in ``flagged_ids``,
     else 0.0. Reads ``record.id`` only — no journal, no state, no writes,
@@ -86,13 +108,16 @@ def contradiction_boost_for(record, flagged_ids) -> float:
 
 
 def flagged_record_ids(proposals_base) -> set[str]:
-    """Record ids party to a PENDING contradiction-flag proposal.
+    """Record ids party to a PENDING unresolved-constraint proposal.
 
     ``proposals_base`` is the proposals directory (the one holding
     ``proposals.json``). Reads the journal with ``load_journal(...,
     restore=False)`` — backup recovery included, primary never rewritten
     — and returns the ``a``/``b`` ids of every proposal with
-    ``kind == "contradiction-flag"`` and ``status == "pending"``.
+    ``kind`` in ``SURFACED_KINDS`` (``"contradiction-flag"`` or
+    ``"supersede"``) and ``status == "pending"``. Dedup proposals and
+    any unknown kind are never included; neither are accepted, rejected,
+    or otherwise resolved proposals of a surfaced kind.
 
     Fail closed, twice over: any read failure, any malformed journal, or
     any malformed entry yields an empty set (or that entry skipped),
@@ -118,7 +143,10 @@ def flagged_record_ids(proposals_base) -> set[str]:
     for prop in proposals.values():
         if not isinstance(prop, dict):
             continue
-        if prop.get("kind") != "contradiction-flag":
+        kind = prop.get("kind")
+        # isinstance first: an unhashable malformed kind (list/dict)
+        # must skip, never raise on the frozenset membership test.
+        if not isinstance(kind, str) or kind not in SURFACED_KINDS:
             continue
         if prop.get("status") != "pending":
             continue

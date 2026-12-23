@@ -220,7 +220,12 @@ def test_provider_pending_flag_ids():
         "7": {"kind": "contradiction-flag", "status": "pending"},
         "8": "garbage",
     })
-    assert flagged_record_ids(pdir) == {"experience-17", "experience-18"}
+    # 2026-12-22 widening: the pending supersede pair (25/26) now
+    # surfaces alongside the pending contradiction-flag pair (17/18);
+    # dedup (23/24), accepted, and rejected still do not. This is the
+    # one pre-existing assertion that encoded supersede exclusion.
+    assert flagged_record_ids(pdir) == {"experience-17", "experience-18",
+                                        "experience-25", "experience-26"}
 
 
 def test_provider_missing_and_malformed():

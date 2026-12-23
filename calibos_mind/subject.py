@@ -149,7 +149,8 @@ class CalibosSubject(EndogenousSubject):
         self.workspace.mood_provider = self._live_mood
 
     def _attach_contradiction(self):
-        # Contradiction-flag surfacing (see contradiction.py). The
+        # Unresolved-constraint surfacing: pending contradiction-flag or
+        # supersede parties (see contradiction.py). The
         # provider is always attached here, so "no provider" arises only
         # for a plain workspace, where the gain is likewise exactly 0 by
         # definition. No proposals path, or no journal yet, reads as an
@@ -161,7 +162,7 @@ class CalibosSubject(EndogenousSubject):
         self.workspace.contradiction_provider = self._live_contradiction_flags
 
     def _live_contradiction_flags(self) -> set[str]:
-        """Record ids party to a pending contradiction-flag proposal.
+        """Record ids party to a pending contradiction-flag/supersede proposal.
 
         Reads the proposals journal at view time (read-only, restore=False
         — see contradiction.flagged_record_ids). No proposals path ->

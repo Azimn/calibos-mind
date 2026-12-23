@@ -11,6 +11,50 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-22 — supersede-pair surfacing (Domain 24, Excessive coherence)
+
+`calibos_mind/contradiction.py::flagged_record_ids` now returns the
+a/b record ids of PENDING proposals of kind `contradiction-flag` **or**
+`supersede` (new `SURFACED_KINDS` frozenset), on the same flat +0.5
+view gain (`contradiction_boost_for` unchanged, both sides of a pair,
+never scaled). Module/function docstrings now state the widened
+contract honestly — unresolved-constraint surfacing, not only
+contradiction — and the matching comments in `subject.py` /
+`workspace.py` were updated to match (no behavior change there). Why:
+the contradiction flags are all adjudicated (0 pending / 19 rejected,
+resolved tick 1698), so the 2026-11-17 surfacing gain had gone inert,
+while 20 pending supersede proposals over 27 records (created ticks
+686–1722) left an older statement and its newer restatement both live
+and unmarked, either narratable tidily without the pair ever meeting.
+This installs the meeting, not confusion: no scripted text, no quirks.
+Dedup proposals are explicitly NOT included (1475 pending; a frequency
+signal, not an unresolved restatement — boosting them would flood the
+view), and neither are accepted/rejected/resolved proposals or unknown
+kinds. Malformed entries (including an unhashable kind, which the
+frozenset membership test would otherwise raise on) are skipped, and a
+wholly malformed/missing journal still reads as an empty set; the
+provider and view path remain read-only and mint/resolve nothing.
+Engine and cartridge untouched. Tests:
+`tests/test_supersede_surfacing.py` (16 tests: pending supersede pair,
+flag no-regression, dedup exclusion at provider and view level,
+resolved/unknown kinds, malformed entries and journals, exact flat
++0.5 unscaled, read-only provider with backup/sentinel planted,
+determinism, view admission of both sides, view path mints/resolves
+nothing); one pre-existing assertion updated in
+`tests/test_contradiction.py::test_provider_pending_flag_ids`, which
+explicitly encoded supersede exclusion — the pending supersede pair
+now surfaces alongside the flag pair, dedup/accepted/rejected still
+excluded, no assertion weakened. Targeted run
+(`test_supersede_surfacing.py` + `test_contradiction.py` +
+`test_critic_contradiction_attacks.py`) 58 passed; full suite
+(`tests/ --ignore=tests/home_sim`) 2844 passed, 4 skipped, 1 xfailed
+(an earlier full run under heavy load flaked the provider-cost timing
+attack at 5.51 ms vs its 5 ms threshold; it passes isolated and in
+the green rerun). Assess after 2027-01-05, check-back 2026-12-29;
+revert-or-retune if supersede parties crowd pinned/diverse content out
+of the 16-slot view across a window, inert-but-not-revert if they
+never enter it.
+
 ## 2026-12-21 — unstamped-thought CLI warning (Domain 23, LLM leakage)
 
 `mind think` and non-silent `mind answer` now print a one-line warning
