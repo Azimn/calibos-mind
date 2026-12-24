@@ -78,9 +78,12 @@ Design rules (mirroring goals.py / personality.py):
   tick) raises ValueError at construction. Never silent-delete, never
   silent-zero. (``cmd_init --force`` wipes the sidecar before
   construction, so a corrupt file can never brick a reseed.)
-- Read-only commands and dream ticks never construct this tracker: the
-  only constructors live on the defer / revisit / settle / bucket write
-  paths. ``mind init --force`` wipes the sidecar.
+- The tracker constructor only reads: read-only surfaces (``mind
+  buckets``, the agency/prospection reports, and since 2026-12-23 the
+  defer-eligibility line on non-empty ``mind inbox`` views) may
+  construct it, but only the defer / revisit / settle / bucket write
+  paths ever call ``save()``. Dream ticks never construct it.
+  ``mind init --force`` wipes the sidecar.
 - Determinism: identical sequences produce byte-identical sidecars. No
   wall clock, no unseeded RNG. (Reminder commitment ids are store
   input, minted by the CLI: two runs that mint different ids
@@ -164,6 +167,31 @@ def _is_num(value) -> bool:
     """A genuine finite number: bools never count, NaN/inf never count."""
     return (isinstance(value, (int, float)) and not isinstance(value, bool)
             and math.isfinite(value))
+
+
+def display_label(name) -> str:
+    """A bucket/item name quoted for display, spoof-proof (2026-12-23).
+
+    Plain ``repr`` is not enough: a bucket named
+    ``a', 'work' eligible (effective gate 0.0000), 'b`` renders with
+    the fake verdict verbatim inside double quotes, and a name ending
+    in ``'work`` can combine with the real closing quote + verdict
+    to fake one. So every character outside alphanumerics, space,
+    ``-``, ``_`` and ``.`` is escaped as ``\\uXXXX``: quotes,
+    parentheses, commas, backslashes, control characters and escape
+    sequences in a name can never form verdict syntax, break the
+    one-line contract, or inject terminal escapes. Ordinary names
+    (``work``, ``personal``, ``macrame``) render unchanged.
+    """
+    out = []
+    for ch in str(name):
+        if ch.isalnum() or ch in " -_.":
+            out.append(ch)
+        elif ord(ch) <= 0xFFFF:
+            out.append(f"\\u{ord(ch):04x}")
+        else:
+            out.append(f"\\U{ord(ch):08x}")
+    return "'" + "".join(out) + "'"
 
 
 def default_bucket_config(name: str) -> dict:
@@ -339,9 +367,28 @@ class DeferralTracker:
             "releases": [],
             "decisions": [],
         }
-        if self.path.exists():
+        # Genuine absence (no file, or a dangling symlink to one)
+        # reads as the defaults above. Anything else that prevents
+        # reading — symlink loop (ELOOP), permission denied, a
+        # directory in the file's place, a non-directory parent —
+        # propagates as OSError: never silently default to eligible
+        # buckets on an unreadable sidecar (critic round 3,
+        # 2026-12-23; ``Path.exists()`` returns False for ELOOP and
+        # permission errors alike, which is exactly the silent
+        # default this avoids). Read-only surfaces name it
+        # unavailable; write paths fail loud.
+        try:
+            raw = self.path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            raw = None
+        except UnicodeDecodeError as exc:
+            raise ValueError(
+                f"corrupt deferrals sidecar {self.path}: "
+                f"not valid UTF-8"
+            ) from exc
+        if raw is not None:
             try:
-                loaded = json.loads(self.path.read_text(encoding="utf-8"))
+                loaded = json.loads(raw)
             except ValueError as exc:
                 raise ValueError(
                     f"corrupt deferrals sidecar {self.path}: "
@@ -377,15 +424,15 @@ class DeferralTracker:
                 raise ValueError(
                     f"corrupt deferrals sidecar {self.path}: 'releases' is "
                     f"not a list")
-            for rel in releases:
-                self._validate_release(rel)
+            for idx, rel in enumerate(releases):
+                self._validate_release(rel, idx)
             decisions = loaded.get("decisions", [])
             if not isinstance(decisions, list):
                 raise ValueError(
                     f"corrupt deferrals sidecar {self.path}: 'decisions' "
                     f"is not a list")
-            for dec in decisions:
-                self._validate_decision(dec)
+            for idx, dec in enumerate(decisions):
+                self._validate_decision(dec, idx)
             self.data["buckets"] = {
                 name: {key: cfg.get(key, default_bucket_config(name)[key])
                        for key in default_bucket_config(name)}
@@ -402,7 +449,8 @@ class DeferralTracker:
 
         def bad(why: str):
             raise ValueError(
-                f"corrupt deferrals sidecar {path}: bucket {name!r} {why}")
+                f"corrupt deferrals sidecar {path}: bucket "
+                f"{display_label(name)} {why}")
 
         if not isinstance(name, str) or not name.strip():
             bad("has a non-string or empty name")
@@ -438,7 +486,8 @@ class DeferralTracker:
 
         def bad(why: str):
             raise ValueError(
-                f"corrupt deferrals sidecar {path}: item {pid!r} {why}")
+                f"corrupt deferrals sidecar {path}: item "
+                f"{display_label(pid)} {why}")
 
         if not isinstance(pid, str) or not pid:
             bad("has a non-string or empty id")
@@ -454,7 +503,7 @@ class DeferralTracker:
             if not isinstance(bucket, str) or not bucket:
                 bad("has no string 'bucket'")
         elif bucket not in bucket_names:
-            bad(f"names missing bucket {bucket!r}")
+            bad(f"names missing bucket {display_label(bucket)}")
         if not isinstance(item.get("text"), str):
             bad("has no string 'text'")
         if item.get("urgency") not in URGENCIES:
@@ -482,12 +531,12 @@ class DeferralTracker:
         if not isinstance(history, list):
             bad("has no 'history' list")
 
-    def _validate_release(self, rel) -> None:
+    def _validate_release(self, rel, idx: int = 0) -> None:
         path = self.path
 
         def bad(why: str):
             raise ValueError(
-                f"corrupt deferrals sidecar {path}: release {rel!r} {why}")
+                f"corrupt deferrals sidecar {path}: release #{idx} {why}")
 
         if not isinstance(rel, dict):
             bad("is not an object")
@@ -504,12 +553,12 @@ class DeferralTracker:
         if reminder is not None and not isinstance(reminder, str):
             bad("has a non-string 'reminder_id'")
 
-    def _validate_decision(self, dec) -> None:
+    def _validate_decision(self, dec, idx: int = 0) -> None:
         path = self.path
 
         def bad(why: str):
             raise ValueError(
-                f"corrupt deferrals sidecar {path}: decision {dec!r} {why}")
+                f"corrupt deferrals sidecar {path}: decision #{idx} {why}")
 
         if not isinstance(dec, dict):
             bad("is not an object")

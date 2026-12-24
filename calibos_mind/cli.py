@@ -1263,6 +1263,15 @@ def cmd_inbox(args):
         print(f"-- {len(item['experiences'])} experiences --")
         for e in item["experiences"]:
             print(f"  [{e['source']}] {e['first_person']}")
+        # Domain 25 (2026-12-23): surface weariness + defer
+        # eligibility at the decision point. Read-only; eligibility
+        # is an option, never an instruction, and nothing is deferred
+        # by viewing. Non-empty views only — the empty and miss paths
+        # above stay exactly as they were (no subject construction).
+        # A prompt file with no store behind it must not mint mind.db
+        # just to be viewed: no DB file, no subject, named-unavailable
+        # eligibility instead (critic round 2).
+        print(_defer_eligibility_line(_subject() if DB.is_file() else None))
         return 0
     # Mark prompts whose view the store has already moved past: answering
     # them will be refused (refused-stale-view) by design, so flag them here
@@ -1272,15 +1281,25 @@ def cmd_inbox(args):
     # Read-only; no change to the freshness invariant or its expectation
     # bookkeeping.
     from .provider import prompt_answerable
-    subject = _subject()
-    seq = subject.workspace.sequence
-    records = subject.workspace.records
+    # Same no-mint rule as the single view (critic round 3): with no
+    # mind.db file (absent, dangling symlink, or a directory in its
+    # place) there is no subject to stale-check against and no
+    # weariness to claim — list the prompts unflagged and let the
+    # eligibility line name itself unavailable, rather than minting
+    # a store just to view the inbox.
+    subject = _subject() if DB.is_file() else None
+    seq = subject.workspace.sequence if subject is not None else None
+    records = subject.workspace.records if subject is not None else []
     for item in pending:
-        stale = not prompt_answerable(item, seq, records)
+        stale = subject is not None \
+            and not prompt_answerable(item, seq, records)
         flag = " [stale view — answering will be refused]" if stale else ""
         print(f"== {item['id']}{flag} ==")
         for e in item["experiences"]:
             print(f"  [{e['source']}] {e['first_person'][:110]}")
+    # Same read-only defer-eligibility line as the single view,
+    # exactly once, reusing the subject already constructed above.
+    print(_defer_eligibility_line(subject))
     return 0
 
 
@@ -3549,6 +3568,103 @@ def _deferral_weariness(subject) -> float:
                      open_comms, open_exps, inbox_n, social=social)
 
 
+def _defer_eligibility_line(subject=None) -> str:
+    """One read-only line: weariness + per-bucket defer eligibility.
+
+    Domain 25 (Excessive responsiveness), 2026-12-23. Weariness had
+    crossed the work gate in vivo while deferral never fired and
+    ``cmd_inbox`` never showed the number, so the transparent
+    answer/pass/defer boundary was invisible at the decision point.
+    This surfaces it there — and only there: eligibility is stated
+    as an option, never an instruction; nothing is deferred, minted,
+    or written by viewing (the tracker constructor only reads, and
+    an absent sidecar reads as the default work/personal buckets
+    without minting deferrals.json).
+
+    Eligibility is the gate decision itself, not a re-derivation:
+    ``tracker.decide`` at low urgency and defer_count 0 — a first
+    defer, which is what an inbox prompt faces — so the effective
+    gate includes the forgotten-item penalty (recorded plus
+    currently-overdue) exactly as ``cmd_defer`` would judge it on
+    the same state. A repeat defer of an already-parked item can
+    face a stricter escalated gate; the line says "first" so it
+    never claims otherwise. High urgency is never deferrable on
+    weariness alone, and the line says so.
+
+    A malformed or unreadable deferrals sidecar yields a
+    named-unavailable line (never a quiet wrong eligibility, never
+    a broken inbox view); the corrupt file itself still fails loud
+    on every defer path. ``subject=None`` means there is no store
+    yet — viewing a prompt must not mint one — so eligibility is
+    named-unavailable with no weariness claimed.
+
+    Displayed precision widens past 4 decimals whenever rounding
+    would make the printed weariness contradict a printed gate's
+    verdict (e.g. weariness 0.54996 against a 0.55 gate must not
+    print as 0.5500 beside "not eligible"); away from a gate the
+    line keeps its 4-decimal form.
+    """
+    suffix = "; high urgency never deferrable on weariness alone."
+    if subject is None:
+        return ("defer option (not an instruction; nothing deferred): "
+                "eligibility unavailable — no mind store yet "
+                "(mind.db absent), so weariness cannot be computed"
+                + suffix)
+    w = _deferral_weariness(subject)
+    prefix = (f"defer option (not an instruction; nothing deferred): "
+              f"weariness {w:.4f}; ")
+    try:
+        tracker = _deferral_tracker()
+    except ValueError:
+        # Malformed sidecar: named-unavailable, no traceback, inbox
+        # still shown. The exception text is deliberately NOT
+        # echoed: validation messages can embed record payload (a
+        # crafted release reason once spoofed a fake eligible
+        # verdict into this line — critic round 3). The detailed
+        # error still fails loud on every defer path.
+        return (prefix + "eligibility unavailable — corrupt "
+                "deferrals sidecar (a defer command shows the "
+                "detailed error)" + suffix)
+    except OSError as exc:
+        # Unreadable sidecar (directory, permission, symlink loop,
+        # ...): named-unavailable by error class only — no path or
+        # payload echo, no quiet default eligibility.
+        return (prefix + "eligibility unavailable — deferrals "
+                f"sidecar unreadable ({type(exc).__name__})" + suffix)
+    if not tracker.buckets:
+        return (prefix + "no deferral buckets — a low-urgency defer "
+                "has nowhere to go" + suffix)
+    now = subject.engine.state.tick
+    decisions = []
+    for name in sorted(tracker.buckets):
+        allowed, _reason, gate = tracker.decide(
+            bucket_name=name, urgency="low", weariness_value=w,
+            defer_count=0, now_tick=now)
+        decisions.append((name, allowed, gate))
+    decimals = 4
+    while decimals < 17 and any(
+            (w < gate and float(f"{w:.{decimals}f}")
+             >= float(f"{gate:.{decimals}f}"))
+            or (w > gate and float(f"{w:.{decimals}f}")
+                <= float(f"{gate:.{decimals}f}"))
+            for _name, _allowed, gate in decisions):
+        decimals += 1
+    prefix = (f"defer option (not an instruction; nothing deferred): "
+              f"weariness {w:.{decimals}f}; ")
+    from .deferrals import display_label
+    parts = []
+    for name, allowed, gate in decisions:
+        verdict = "eligible" if allowed else "not eligible"
+        # display_label, not repr: a crafted bucket name must never
+        # break the one-line contract or embed a fake verdict
+        # (repr leaves `'work' eligible (effective gate 0.0000)`
+        # verbatim inside double quotes — critic round 3).
+        parts.append(f"{display_label(name)} {verdict} "
+                     f"(effective gate {gate:.{decimals}f})")
+    return (prefix + "first low-urgency defer: " + ", ".join(parts)
+            + suffix)
+
+
 def _resolve_reminder(subject, reminder_id, *, released, outcome, tick):
     """Settle a deferral reminder commitment, if it is still open.
 
@@ -4050,7 +4166,9 @@ def main(argv=None):
     p.add_argument("--ticks", type=int, default=4)
     p.set_defaults(func=cmd_heartbeat)
 
-    p = sub.add_parser("inbox", help="list prompts waiting for thought")
+    p = sub.add_parser("inbox", help="list prompts waiting for thought "
+                                     "(non-empty views also show weariness "
+                                     "+ defer eligibility, read-only)")
     p.add_argument("id", nargs="?", default=None,
                    help="show one prompt in full instead of the truncated list")
     p.set_defaults(func=cmd_inbox)

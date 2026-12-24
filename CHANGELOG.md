@@ -11,6 +11,84 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-23 — defer-eligibility line in cmd_inbox (Domain 25, Excessive responsiveness)
+
+Non-empty `mind inbox` views (list and single-prompt, exactly once
+each) now end with one read-only line: current weariness (the
+existing `_deferral_weariness` composition) and, per deferral
+bucket, whether a first low-urgency defer would currently pass its
+effective gate — e.g. `defer option (not an instruction; nothing
+deferred): weariness 0.6716; first low-urgency defer: 'personal'
+not eligible (effective gate 0.7000), 'work' eligible (effective
+gate 0.5500); high urgency never deferrable on weariness alone.`
+Why: weariness had crossed the work gate in vivo while deferral
+never fired and `cmd_inbox` never showed the number, so the
+answer/pass/defer boundary was invisible at the decision point.
+Eligibility is the gate decision itself (`tracker.decide` at low
+urgency, defer_count 0), so the effective gate includes the
+forgotten-item penalty exactly as `cmd_defer` would judge a first
+defer on the same state; an absent sidecar reads as the default
+work/personal buckets without minting `deferrals.json`; no buckets
+is stated, not silently zero; a malformed or unreadable sidecar
+(ValueError and OSError class alike — a directory or permission
+error where `deferrals.json` belongs) yields a named-unavailable
+line (never a quiet wrong eligibility, never a broken inbox view
+or traceback — the corrupt file still fails loud on every defer
+path). Displayed precision widens past 4 decimals whenever
+rounding would make the printed weariness contradict a printed
+gate's verdict (0.54996 against the 0.55 gate prints at 5
+decimals, not as 0.5500 beside "not eligible"). Either view with
+a prompt file but no `mind.db` file (absent, dangling symlink, or
+a directory in its place) constructs no subject and mints no
+store — the list view's stale-flag check included — and
+eligibility is named-unavailable with no weariness claimed.
+Critic round 3 hardening, same day: only genuine absence of
+`deferrals.json` (including a dangling symlink) reads as the
+default buckets; an unreadable sidecar (symlink loop, permission
+denied, directory, non-directory parent) propagates as OSError
+instead of silently defaulting eligible (`Path.exists()` returns
+False for ELOOP), so read-only surfaces name it unavailable and
+write paths fail loud. Bucket names render through
+`deferrals.display_label` (everything outside alphanumerics,
+space, `-_.` escaped as `\uXXXX`), so a crafted name can neither
+break the one-line contract nor embed a fake `'work' eligible
+(effective gate …)` verdict — plain `repr` left that verbatim.
+The unavailable line no longer echoes exception text at all
+(corrupt vs unreadable-by-class only), and release/decision
+validation errors name the record index, never the raw record, so
+a crafted release reason cannot spoof a verdict through an error
+message; detailed errors still fail loud on defer paths.
+Empty-inbox and missed-id output are unchanged and construct no
+subject. No auto-defer, no gate changes; engine and
+cartridge untouched. The deferrals.py design note was corrected to
+match: the tracker constructor only reads, read-only surfaces may
+construct it, only write paths call `save()`. Tests:
+`tests/test_inbox_defer_eligibility.py` (22 tests: verdicts below /
+at / between / above both default gates in list and single views,
+agreement with `decide()` and with `cmd_defer` including the
+high-urgency refusal, empty/miss paths unchanged with no subject
+construction, line exactly once with multiple prompts, read-only
+payload + sidecars byte-identical with no sidecar minted,
+forgotten-penalty effective gate, custom bucket sorted, no-buckets
+stated, malformed and directory sidecars named-unavailable,
+single and list views without a store minting no DB, near-gate
+display precision on both sides of the gate, symlink-loop sidecar
+unavailable vs dangling-symlink default, bucket-name and
+malformed-reason verdict spoofs, determinism), plus the critic's
+`tests/test_inbox_defer_eligibility_critic.py` (34 tests over
+three rounds, unweakened); targeted run with
+`tests/test_deferrals.py` + `tests/test_inbox_short_id.py` 78
+passed, 1 skipped, deferral-adjacent agency/prospection suites
+239 passed, 4 skipped; full suite (`tests/
+--ignore=tests/home_sim`) 2912 passed, 5 skipped, 1 xfailed
+(9m32s).
+Assess after 2027-01-06, check-back 2026-12-30; revert if
+eligibility ever disagrees with the `cmd_defer` gate on the same
+state, if viewing writes or mints anything, if the line appears on
+an empty inbox, or if the wording reads as instruction/auto-defer;
+if the line is never seen in vivo by 2027-01-06 it is inert and
+gets adjudicated, not kept on faith.
+
 ## 2026-12-22 — supersede-pair surfacing (Domain 24, Excessive coherence)
 
 `calibos_mind/contradiction.py::flagged_record_ids` now returns the
