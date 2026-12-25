@@ -11,6 +11,140 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-24 — `mind resets` state-reset audit instrument (Domain 26, State reset artifacts)
+
+New read-only command (`calibos_mind/resets.py`, wiring in `cli.py`,
+`tests/test_resets.py`): every measurable discontinuity boundary
+Article 26 names, in one place — tick/records, cognition view
+boundary (view limit, pinned shown, view shows N of M, reusing
+`access_report`'s composition), unavailable total and by cause with
+availability-file presence, consolidation state from the proposals
+journal (total, pending by kind, accepted/rejected, oldest pending
+created tick + age), archive entry count, thinker-stamp coverage
+over the last 100 thinker-authored thoughts (the `mind thinkers`
+population, counts only — stamp text never rendered), and wake
+liveness status/tick/ticks-since. Explicit gap lines always print:
+no controlled before/after reset test has been run (continuity
+across an actual reset is unmeasured, not passed); compression
+preservation of causal information is unassessed while proposals
+sit unadjudicated / none accepted, and still unmeasured per
+accepted item when some are (wording tracks the actual numbers);
+stamp coverage says nothing about behavioral equivalence across
+invocations; deliberate resets (init --force reseed, quarantine)
+are disclosed guarded operations counted via archive/unavailable,
+and consented deletion remains possible via quarantine. Why: the
+Domain 26 verdict is Partial and the central V4 check — compression
+preserving relevant causal information — is still untestable in
+vivo with the proposal pile unadjudicated; no single command showed
+these boundaries together, so each rotation re-derived them by hand
+and the pile's age was invisible at wake time. This instrument
+makes the discontinuity surface measurable; it installs no fake
+continuity and no manufactured reset.
+
+Fail-loud: absent journal/archive/liveness/availability are defined
+named-none states (present-but-empty distinguished); malformed
+inputs (bad JSON, duplicate keys, non-finite constants/values,
+wrong types incl. bool-as-int, missing sections, unknown proposal
+kind/status or archive op or liveness status, future proposal
+`created_tick` / liveness stamp tick) raise ValueError before any
+report line, CLI zero stdout. Journal/archive/liveness read
+directly, never through `consolidate.load_journal`'s
+backup-restore path. Owns no sidecar, writes nothing. Fitness:
+seeded hand counts exact (incl. stamp-window 101st-thought
+boundary), agreement with `mind access`/`mind thinkers`/
+`consolidate --list` on the same state, read-only sweep (payload +
+every sidecar/journal/archive file byte-identical, no .tmp),
+determinism, `--help` lists `resets`. Dream isolation: tick frozen
+across dream ticks so journal/archive/liveness/gap sections are
+byte-identical; store sections track the live store exactly (a
+dream tick can mint dream-derived records, so total/view track the
+new store rather than repeating stale numbers). Assess after
+2027-01-07; check-back 2026-12-31 (run at a wake or after a
+compaction/model change? pending-proposal age acted on?).
+
+Builder fix round 1 (critic FAIL, `tests/test_resets_critic_r1.py`
+16 failed / 11 passed; all fixed in code, critic tests untouched):
+(1) `ARCHIVE_OPS` omitted `"eviction"` — the validator rejected
+writer-produced state from `CalibosWorkspace._archive_evicted`.
+The op set is now single-sourced in `consolidate.py`
+(`ARCHIVE_OP_EVICTION` + `ARCHIVE_OPS` beside the constants every
+`_archive_entry` caller passes: accept dedup/supersede, quarantine,
+workspace eviction); `workspace.py` passes the constant and
+`resets.py` imports the set instead of hand-copying it.
+(2) `cmd_resets` computed the live view size before validation, so
+a corrupt `availability.json` leaked `ConsolidationError` from
+`view()` instead of the contract's ValueError. New
+`resets.validate_resets_inputs` runs before the view is built
+(and `resets_report` validates every input before measuring);
+a residual `ConsolidationError` is converted to ValueError.
+(3) Malformed record shapes leaked TypeError/AttributeError or
+counted quietly (missing fields, unknown key, `first_person=42`,
+string/NaN/inf/bool `salience`, string `concepts`): records must
+now carry exactly the writer field set — derived from the frozen
+`SubjectiveExperience` dataclass, plus the optional `thinker`
+stamp — with writer types, else ValueError. (4) Non-finite
+overflow values (`1e999` -> inf) in extra fields of the journal,
+liveness stamp, or archive lines were accepted silently; a tree
+scan now rejects non-finite values anywhere in those files,
+matching the docstring claim. (5) Design-lead addition from a
+critic observation, a genuine Domain 26 defect: `wake_liveness.json`
+was not wiped by `mind init --force`, so after a deliberate reseed
+the stale stamp tick exceeded the new store tick. It joins
+`_init_wipe_targets` and the cmd_init wipe (conftest already
+redirected it); orphan-sidecar guard covers it. (Round-1 wording
+claimed live-location state was refused even under `--force`;
+that was true only with no store present — see round 2.) Tests:
+`tests/test_init.py` reseed-wipes-stamp + orphan/live-location
+refusals; builder regressions for (1)-(4) in `tests/test_resets.py`.
+
+Builder fix round 2 (critic FAIL, `tests/test_resets_critic_r2.py`
+12 failed / 28 passed; round-1 file 27/27 stayed green; all fixed
+in code, critic tests untouched): (1) Load boundary: a persisted
+record with an unknown key or missing required field leaked
+TypeError from `_subject()` construction before validation ran.
+`cmd_resets` now pre-validates the raw payload (mode=ro read,
+strict JSON) plus every file input BEFORE constructing the
+subject — malformed input is ValueError, zero stdout, no write —
+with a narrow AttributeError/TypeError/KeyError conversion around
+the load itself (prospection/agency pattern). (2) Huge-int
+overflow: `math.isfinite(10**400)` raised OverflowError in
+salience/intensity/proposal-confidence checks; finiteness is now
+overflow-safe and requires float-representability (huge ints in
+extra fields remain finite and render). (3) Legacy false rejects:
+the record validator required every writer field and rejected
+malformed thinker stamps, rejecting state `CalibosWorkspace.
+from_dict` accepts. Required fields are now exactly the
+dataclass fields without defaults (derived, not hand-listed);
+missing defaulted fields load defaulted, present ones still
+type-checked; malformed stamps (non-string/blank) count
+unstamped, non-blank string stamps count exactly as
+`thinkers_report` counts them. (4) Wipe edges: a directory at the
+stamp path leaked IsADirectoryError mid-wipe, and a live-located
+stamp with a redirected store present was deleted by `--force`
+(the orphan guard only runs with no store). cmd_init now
+preflights before any deletion: `_partial_redirect_refusal`
+refuses generally — any wipe target at its live location while
+DB is not at its live location, by location not presence (some
+targets are overwritten/created by the wipe), store present or
+not, force or not; legitimate live reseed (DB at live location)
+and full tmp redirect still work — and `_wipe_type_refusal`
+refuses wrong-typed targets (directory at a file path, file or
+symlink at a directory path, directory at DB) cleanly with
+nothing deleted. Builder regressions in `tests/test_resets.py`
+and `tests/test_init.py`.
+
+## 2026-12-24 — attention instrument assessed KEEP (Domain 12 mutation, assess window closed)
+
+Shipped 2026-12-10, assessed on schedule: `tests/test_attention.py`
+19 passed; live `mind attention` at tick 1771 coherent (view 16 of
+3599 records, 22 near-miss streaks max 10, 11 at/above threshold,
+would-be state-congruent 0 / mood-residue 29, weariness 0.75,
+familiarity replay no rank changes, self-relevance 11, state-congruent
+8, mood-residue none, live tree unchanged). No revert signal fired;
+the instrument was run and read in the assessment pass, so the
+inert-if-unrun clause does not apply. Verdict recorded in the rotation
+state; mutation moved to kept.
+
 ## 2026-12-23 — defer-eligibility line in cmd_inbox (Domain 25, Excessive responsiveness)
 
 Non-empty `mind inbox` views (list and single-prompt, exactly once

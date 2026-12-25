@@ -246,12 +246,12 @@ class CalibosWorkspace(SubjectiveWorkspace):
             return
         from pathlib import Path
 
-        from .consolidate import _archive_entry
+        from .consolidate import ARCHIVE_OP_EVICTION, _archive_entry
         _archive_entry(
             Path(base).parent,
             record.id,
             tick,
-            op="eviction",
+            op=ARCHIVE_OP_EVICTION,
             reason=(f"sliding-window eviction at the {self.limit}-record "
                     "window: oldest record leaving the window; archived "
                     "with full text and written reason, never deleted"),

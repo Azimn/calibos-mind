@@ -39,6 +39,7 @@ indefinitely. Quick reference:
     mind stakes                          loss ledger: documented losses and current at-risk stakes (read-only)
     mind predictions                     prediction-error traces: counts, trace rate over the last 100 prediction-carrying events, recent + largest errors (read-only)
     mind access                           access report: view composition, available vs unavailable, view shows N of M (read-only)
+    mind resets                           state-reset audit: view boundary, unavailable by cause, proposals + oldest pending age, archive, stamp coverage, liveness + gaps (read-only)
     mind conflicts [--all]               contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)
     mind motivation                        motivation report: per-need level/felt band, conduct share, near-tie involvement, narrative claims (read-only)
     mind decisions                         decisions report: habit-bypass counterfactual traces (chosen vs foregone, per habit, margins, rate) + ambivalence onsets/near-ties (read-only)
@@ -218,6 +219,7 @@ def _init_wipe_targets():
         ("STAKES", STAKES, False),
         ("RECURRENCE", RECURRENCE, False),
         ("DEFERRALS", DEFERRALS, False),
+        ("WAKE_LIVENESS", WAKE_LIVENESS, False),
         ("SALIENCE", SALIENCE, False),
         ("INTEROCEPTION", INTEROCEPTION, False),
         ("PROPOSALS", PROPOSALS, True),
@@ -242,9 +244,10 @@ def _orphan_state_refusal(force):
     - with --force, proceed ONLY when every present target has been
       redirected away from the live tree (the test suite's legitimate
       tmp-dir reseeds). State still sitting at its live location (parent
-      directory == _live_base) is refused even under --force: apart from a
-      reseed anchored by the store itself (DB present), no init path may
-      delete live sidecars.
+      directory == _live_base) is refused even under --force. This
+      guard covers the no-store case; _partial_redirect_refusal covers
+      every case (store present or not) where DB is away from its
+      live location while a wipe target sits at its own.
     """
     present = []
     for _name, path, is_dir in _init_wipe_targets():
@@ -275,6 +278,73 @@ def _orphan_state_refusal(force):
     return None
 
 
+def _partial_redirect_refusal():
+    """Refusal if the wipe would touch live-located state from a
+    store that is NOT at its live location (partial redirect).
+
+    The orphan guard only runs when no store exists, so a
+    redirected store present in a tmp tree plus one wipe target
+    still pointed at the live tree — the historical sidecar-loss
+    pattern — reseeded under --force and deleted the live target
+    (critic round 2, 2026-12-24: live-located wake_liveness.json).
+    The guard is by LOCATION, not presence: some targets are
+    overwritten/created by the wipe (salience/interoception
+    .reset()), so an absent live-located target would still be
+    written. A legitimate live reseed (DB parent == _live_base)
+    and a full redirect (every target away from the live tree)
+    both pass; anything in between refuses before anything is
+    deleted, whatever the force flag.
+    """
+    if DB.parent == _live_base:
+        return None
+    live = [path for _name, path, _is_dir in _init_wipe_targets()
+            if path.parent == _live_base]
+    if not live:
+        return None
+    listed = ", ".join(sorted(p.name for p in live))
+    return (f"refusing to init: the store at {DB} is not at its live "
+            f"location, but wipe target(s) still sit at theirs "
+            f"({listed}). This is a partial redirect — the wipe "
+            f"would delete or overwrite live state from a redirected "
+            f"store. Redirect every path (see "
+            f"tests/conftest.py:redirect_all_cli_paths) or point DB "
+            f"at the live tree for a deliberate live reseed.")
+
+
+def _wipe_type_refusal():
+    """Refusal if a wipe target (or DB) has the wrong filesystem type.
+
+    A directory where a sidecar file belongs (or a file where the
+    proposals/archive directory belongs) is corrupt state: the
+    wipe's unlink()/iterdir() would leak IsADirectoryError /
+    NotADirectoryError MID-wipe, after earlier targets were
+    already deleted (critic round 2, 2026-12-24: directory at the
+    wake_liveness.json path). Preflight every target before
+    anything is deleted and refuse cleanly, state intact. A
+    symlink to a file unlinks as a link and is fine; a symlinked
+    directory target would have its CONTENTS wiped through the
+    link, outside the tree init was pointed at, so it refuses.
+    """
+    bad = []
+    if DB.exists() and DB.is_dir() and not DB.is_symlink():
+        bad.append(f"{DB} (store path is a directory)")
+    for _name, path, is_dir in _init_wipe_targets():
+        if is_dir:
+            if path.is_symlink():
+                bad.append(f"{path} (directory target is a symlink)")
+            elif path.exists() and not path.is_dir():
+                bad.append(f"{path} (directory target is not a "
+                           f"directory)")
+        elif path.exists() and path.is_dir() and not path.is_symlink():
+            bad.append(f"{path} (file target is a directory)")
+    if not bad:
+        return None
+    listed = "; ".join(sorted(bad))
+    return (f"refusing to init: wipe target(s) have the wrong "
+            f"filesystem type ({listed}). Nothing was deleted. "
+            f"Move the corrupt path(s) aside by hand first.")
+
+
 def cmd_init(args):
     """Create the store, or reseed it with --force.
 
@@ -291,11 +361,28 @@ def cmd_init(args):
       Before this revision the wipe below ran on ANY init that passed the
       first guard, so a fresh init against an incoherent tree deleted
       live sidecars it had no business touching.
+    - Partial redirect (2026-12-24): DB away from its live location
+      while any wipe target still sits at its live location REFUSES
+      before any deletion, store present or not, force or not (see
+      _partial_redirect_refusal) — the orphan guard alone left the
+      redirected-store-present reseed able to delete live state.
+    - Wrong-typed wipe target (2026-12-24): a directory at a file
+      target's path (etc.) REFUSES cleanly in preflight, nothing
+      deleted, instead of leaking IsADirectoryError mid-wipe (see
+      _wipe_type_refusal).
     """
     import shutil
 
     if DB.exists() and not args.force:
         print(f"store already exists at {DB} (use --force to reseed)")
+        return 1
+    refusal = _partial_redirect_refusal()
+    if refusal is not None:
+        print(refusal)
+        return 1
+    refusal = _wipe_type_refusal()
+    if refusal is not None:
+        print(refusal)
         return 1
     if not DB.exists():
         refusal = _orphan_state_refusal(args.force)
@@ -443,6 +530,15 @@ def cmd_init(args):
     # otherwise brick --force before the wipe ran.
     if DEFERRALS.exists():
         DEFERRALS.unlink()
+    # Wake liveness stamp (2026-12-24, Domain 26 critic observation):
+    # the stamp carries the previous incarnation's tick, so after a
+    # deliberate reseed the stale stamp tick exceeds the new store
+    # tick — `mind resets` rightly reads that as a future stamp,
+    # and wake reconciliation would compare against a dead
+    # incarnation's clock. A reseed starts with no wake history:
+    # delete, never carry over (same bug class as the resets above).
+    if WAKE_LIVENESS.exists():
+        WAKE_LIVENESS.unlink()
     subject = _subject()
     with subject._transaction():
         for text, concept_pair in SEED_MEMORIES:
@@ -2757,6 +2853,110 @@ def cmd_access(args):
     return 0
 
 
+def cmd_resets(args):
+    """State-reset audit report (Domain 26): every measurable
+    discontinuity boundary in one place — cognition view boundary,
+    unavailable by cause, consolidation proposal state with oldest
+    pending age, archive entries, thinker-stamp coverage over the
+    last 100 thinker-authored thoughts, wake liveness — plus
+    explicit gap lines for what is unmeasured.
+
+    Read-only: the report is computed from one inspect() snapshot
+    plus the live view's size (the same composition `mind access`
+    reports) and printed only after it is built in full, so a
+    malformed store/journal/archive/stamp raises ValueError before
+    any partial report reaches stdout. The raw payload and every
+    file input are validated BEFORE the subject is constructed
+    (mode=ro payload read, the prospection/agency pattern):
+    _subject() feeds persisted record dicts to the frozen
+    SubjectiveExperience constructor, so an unknown record key or
+    a missing required field leaked TypeError from the load
+    boundary before validation ever ran (critic round 2,
+    2026-12-24), and view() consults the availability journal
+    through consolidate.excluded_ids, which raises
+    ConsolidationError (not ValueError) on a corrupt file (critic
+    round 1). Pre-validation also means a malformed input is
+    refused before subject construction can rewrite the payload
+    row — zero stdout, no write. The journal is read directly,
+    deliberately NOT through consolidate.load_journal, whose
+    backup-restore path can rewrite the primary and read a
+    corrupt primary as empty. Never writes the store or any
+    sidecar, and mints none on a fresh store — this command owns
+    no state, so any write would be a defect. I/O-class failures
+    (missing/unreadable DB, sqlite errors) propagate unmasked.
+    """
+    from .consolidate import ConsolidationError
+    from .resets import (format_resets_report, resets_report,
+                         validate_resets_inputs)
+    import sqlite3
+    con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    try:
+        row = con.execute(
+            "SELECT payload FROM subject WHERE id = 1").fetchone()
+    finally:
+        con.close()
+    if row is None:
+        raise ValueError(
+            "malformed store: no subject snapshot (id=1) — "
+            "required sections are missing, not empty")
+
+    def _resets_no_duplicate_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"duplicate key {key!r}")
+            obj[key] = value
+        return obj
+
+    def _resets_no_constants(name):
+        raise ValueError(f"non-finite constant {name}")
+
+    try:
+        payload = json.loads(
+            row[0],
+            object_pairs_hook=_resets_no_duplicate_keys,
+            parse_constant=_resets_no_constants)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(
+            f"malformed store: payload is not valid JSON "
+            f"({exc})") from exc
+    validate_resets_inputs(
+        payload,
+        availability_path=ARCHIVE / "availability.json",
+        journal_path=PROPOSALS / "proposals.json",
+        archive_path=ARCHIVE / "memories.jsonl",
+        liveness_path=WAKE_LIVENESS)
+    # Narrow conversion, load + snapshot only (prospection pattern):
+    # a payload section outside resets' validation corrupted to the
+    # wrong type can still make the engine loader raise
+    # AttributeError/TypeError/KeyError inside _subject(); that is
+    # malformed input and surfaces as ValueError, zero stdout.
+    # Unrelated failures propagate unmasked; original chained.
+    try:
+        subject = _subject()
+        state = subject.inspect()
+    except (AttributeError, TypeError, KeyError) as exc:
+        raise ValueError(
+            f"malformed store: payload failed to load "
+            f"({type(exc).__name__}: {exc})") from exc
+    try:
+        view_size = len(subject.workspace.view().experiences)
+    except ConsolidationError as exc:
+        # Availability validated above; a failure here means it
+        # changed under us. Still ValueError, zero stdout.
+        raise ValueError(
+            f"malformed availability journal at "
+            f"{ARCHIVE / 'availability.json'}: {exc}") from exc
+    rep = resets_report(state,
+                        availability_path=ARCHIVE / "availability.json",
+                        view_size=view_size,
+                        journal_path=PROPOSALS / "proposals.json",
+                        archive_path=ARCHIVE / "memories.jsonl",
+                        liveness_path=WAKE_LIVENESS)
+    print(format_resets_report(rep), end="")
+    return 0
+
+
 def cmd_conflicts(args):
     """Contradiction-flag report (Domain 24): every flag in the
     proposals journal, one line each, for waker adjudication.
@@ -4331,6 +4531,9 @@ def main(argv=None):
 
     p = sub.add_parser("access", help="access report: view limit, pinned/view composition, available vs unavailable counts, inner_ear, view shows N of M records (read-only)")
     p.set_defaults(func=cmd_access)
+
+    p = sub.add_parser("resets", help="state-reset audit: view boundary, unavailable by cause, consolidation proposals + oldest pending age, archive entries, thinker-stamp coverage, wake liveness + explicit gaps (read-only)")
+    p.set_defaults(func=cmd_resets)
 
     p = sub.add_parser("conflicts", help="contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)")
     p.add_argument("--all", action="store_true",

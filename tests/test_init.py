@@ -276,6 +276,119 @@ def test_fresh_init_refuses_live_located_sidecar_even_with_force():
         _restore(saved)
 
 
+def test_force_reseed_wipes_wake_liveness_stamp():
+    """2026-12-24 (Domain 26): wake_liveness.json was not in the init
+    wipe set, so after a deliberate reseed the stale stamp tick
+    exceeded the new store tick — a future stamp from a dead
+    incarnation. A reseed starts with no wake history."""
+    tmp = Path(tempfile.mkdtemp(prefix="init-liveness-"))
+    make_subject, saved = _patched_cli(tmp)
+    try:
+        assert cli.cmd_init(_args(force=False)) == 0
+        stamp = tmp / "wake_liveness.json"
+        stamp.write_text(json.dumps(
+            {"status": "reconciled", "tick": 999}), encoding="utf-8")
+        assert cli.cmd_init(_args(force=True)) == 0
+        assert not stamp.exists(), \
+            "init --force must wipe the stale wake liveness stamp"
+        assert (tmp / "mind.db").exists(), "reseed must seed a store"
+    finally:
+        _restore(saved)
+
+
+def test_orphaned_wake_liveness_refused_and_live_location_never_wiped():
+    """The orphan guard covers the liveness stamp too: stamp present
+    with no store refuses a fresh init without --force, and a stamp
+    at its live location is refused even with --force (the guard
+    must not become a new way to delete live state)."""
+    tmp = Path(tempfile.mkdtemp(prefix="init-liveness-orphan-"))
+    make_subject, saved = _patched_cli(tmp)
+    try:
+        stamp = tmp / "wake_liveness.json"
+        stamp.write_text(json.dumps(
+            {"status": "opened", "tick": 999}), encoding="utf-8")
+        assert cli.cmd_init(_args(force=False)) == 1
+        assert stamp.exists(), "orphaned stamp must survive a refusal"
+        assert not (tmp / "mind.db").exists()
+        # Redirected orphan + --force: wiped, store seeded.
+        assert cli.cmd_init(_args(force=True)) == 0
+        assert not stamp.exists()
+        assert (tmp / "mind.db").exists()
+    finally:
+        _restore(saved)
+
+    tmp = Path(tempfile.mkdtemp(prefix="init-liveness-live-"))
+    make_subject, saved = _patched_cli(tmp)
+    fake_live = Path(tempfile.mkdtemp(prefix="init-liveness-fake-live-"))
+    live_stamp = fake_live / "wake_liveness.json"
+    live_stamp.write_text(json.dumps(
+        {"status": "opened", "tick": 999}), encoding="utf-8")
+    saved_live_base, saved_stamp = cli._live_base, cli.WAKE_LIVENESS
+    cli._live_base, cli.WAKE_LIVENESS = fake_live, live_stamp
+    try:
+        assert cli.cmd_init(_args(force=True)) == 1
+        assert live_stamp.exists(), \
+            "live-located stamp must survive even a forced fresh init"
+        assert not (tmp / "mind.db").exists(), \
+            "a refused init must not create a store"
+    finally:
+        cli._live_base, cli.WAKE_LIVENESS = saved_live_base, saved_stamp
+        _restore(saved)
+
+
+def test_directory_at_stamp_path_refused_cleanly_no_partial_wipe():
+    """Critic round 2 (2026-12-24): a directory where the wake
+    liveness stamp file belongs leaked IsADirectoryError mid-wipe.
+    Preflight refuses cleanly: rc 1, directory intact, no store,
+    and no other sidecar deleted first."""
+    tmp = Path(tempfile.mkdtemp(prefix="init-stamp-dir-"))
+    make_subject, saved = _patched_cli(tmp)
+    try:
+        stamp = tmp / "wake_liveness.json"
+        stamp.mkdir()
+        mood = tmp / "mood.json"
+        mood.write_text('{"residues": {}}', encoding="utf-8")
+        assert cli.cmd_init(_args(force=True)) == 1
+        assert stamp.is_dir(), "refused init destroyed state"
+        assert mood.exists(), "refused init partially wiped sidecars"
+        assert not (tmp / "mind.db").exists(), \
+            "refused init created a store"
+    finally:
+        _restore(saved)
+
+
+def test_live_located_wipe_target_refused_with_redirected_store():
+    """Critic round 2 (2026-12-24): the orphan guard only runs with
+    no store, so a redirected store present + a wipe target still
+    at its live location (partial redirect, the historical loss
+    class) deleted live state under --force. The partial-redirect
+    guard is general (any wipe target, here MOOD as well as the
+    stamp): refuse before any deletion, redirected store intact."""
+    for name, filename in (("WAKE_LIVENESS", "wake_liveness.json"),
+                           ("MOOD", "mood.json")):
+        tmp = Path(tempfile.mkdtemp(prefix="init-partial-redirect-"))
+        make_subject, saved = _patched_cli(tmp)
+        fake_live = Path(tempfile.mkdtemp(prefix="init-fake-live-"))
+        live_target = fake_live / filename
+        live_target.write_text('{"synthetic": true}', encoding="utf-8")
+        saved_live_base = cli._live_base
+        saved_target = getattr(cli, name)
+        try:
+            assert cli.cmd_init(_args(force=False)) == 0
+            store_bytes = (tmp / "mind.db").read_bytes()
+            cli._live_base = fake_live
+            setattr(cli, name, live_target)
+            assert cli.cmd_init(_args(force=True)) == 1, name
+            assert live_target.exists(), \
+                f"forced reseed deleted live-located {name}"
+            assert (tmp / "mind.db").read_bytes() == store_bytes, \
+                "refused reseed must not touch the redirected store"
+        finally:
+            cli._live_base = saved_live_base
+            setattr(cli, name, saved_target)
+            _restore(saved)
+
+
 def _main():
     for fn in (test_single_definition, test_force_resets_sidecar_and_restarts_ids,
                test_no_force_refuses_existing,
@@ -283,7 +396,11 @@ def _main():
                test_init_force_recovers_from_corrupt_habits_sidecar,
                test_fresh_init_refuses_orphaned_sidecars_without_force,
                test_fresh_init_force_wipes_only_when_redirected,
-               test_fresh_init_refuses_live_located_sidecar_even_with_force):
+               test_fresh_init_refuses_live_located_sidecar_even_with_force,
+               test_force_reseed_wipes_wake_liveness_stamp,
+               test_orphaned_wake_liveness_refused_and_live_location_never_wiped,
+               test_directory_at_stamp_path_refused_cleanly_no_partial_wipe,
+               test_live_located_wipe_target_refused_with_redirected_store):
         fn()
         print(f"PASS {fn.__name__}")
     print("all init tests passed")

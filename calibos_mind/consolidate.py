@@ -160,6 +160,17 @@ KINDS = ("dedup", "supersede", "contradiction-flag")
 ARCHIVE_OP_DEDUP = "dedup"
 ARCHIVE_OP_SUPERSEDE = "supersede"
 ARCHIVE_OP_QUARANTINE = "quarantine"
+ARCHIVE_OP_EVICTION = "eviction"
+
+# Every op _archive_entry is ever called with, in one place so
+# validators import the set instead of hand-copying it (a hand copy
+# in resets.py omitted "eviction" and rejected writer-produced
+# state, 2026-12-24): accept() writes dedup/supersede, quarantine()
+# writes quarantine, and CalibosWorkspace._archive_evicted
+# (workspace.py) writes eviction. A new archive writer adds its op
+# here, beside the constant it passes.
+ARCHIVE_OPS = (ARCHIVE_OP_DEDUP, ARCHIVE_OP_SUPERSEDE,
+               ARCHIVE_OP_QUARANTINE, ARCHIVE_OP_EVICTION)
 
 
 class ConsolidationError(Exception):
