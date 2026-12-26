@@ -11,6 +11,122 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-25 — `mind development` developmental-history timeline instrument (Domain 27, Lack of developmental history)
+
+New read-only command (`calibos_mind/development.py`, wiring in
+`cli.py`, `tests/test_development.py`): accumulated change
+partitioned over elapsed life, in one place — tick/records grown
+vs authored with salience share R (the existing drift computation,
+reused), 4-era record accumulation with exact per-source counts
+(boundaries `floor(i*(tick+1)/4)`, a tick on a boundary belongs to
+the era starting there, empty-range eras at small ticks stated),
+learned-preference update timing (count, min/max `updated_tick`,
+ticks since most recent update, count by era of `updated_tick`)
+with authored preferences counted as initialization, formed and
+authored habits each with strength and last-used (the never-used
+sentinel -10000 rendered "never used", never as a literal age),
+and narrative-claim timing (count, at-floor count under
+motivation.py's floor rule, min/max/since; counts/ticks only,
+claim and preference text never rendered). Habit/preference/claim
+validation is learning.py's whole-writer-shape validators, reused
+rather than forked. Explicit gap lines always print: no critical
+period / formative-phase weighting is implemented or measured
+(early experience shapes only by accumulation); no maturation,
+expertise, or aging measure exists (capability change over time
+is unmeasured, not passed); record accumulation and era volume
+are not development and stable conduct may be stasis, not
+maturation (plateau wording tracks the actual
+ticks-since-last-learned-update number, named-none/undefined
+when there are no learned preferences); cartridge/authored
+initialization is distinguished from deployed history and
+neither route is presented as personal experience; habit
+formation ticks are not recorded, so entrenchment timing cannot
+be reconstructed. Why: the Domain 27 verdict is Partial and
+parameter-like change is front-loaded (at tick 1787 all 9 learned
+preferences were last updated by tick 670, none in the last 1117
+ticks, both narrative claims at the 0.5 floor) while record
+growth continues — no existing command showed that plateau. This
+instrument makes it (or its end) measurable at wake time; it
+installs no critical period, maturation, aging, or quirk as
+theater.
+
+Fail-loud: missing `workspace`/`records`, `engine` tick/habits/
+preferences/narrative, or `continuity` sections, wrong types
+(incl. bool-as-int ticks), non-finite confidence/strength
+anywhere in the tree, future `updated_tick`/record tick,
+duplicate record ids or payload keys raise ValueError before any
+report line, CLI zero stdout; the raw payload is pre-validated
+mode=ro before subject construction so loader-defaulted sections
+cannot print as measured zeros. The salience sidecar R is
+computed from is pre-validated the same way (critic round 1 fix,
+2026-12-25): the tracker loader silently defaults an unparseable
+/ non-object / section-less sidecar to empty, so a
+present-but-corrupt or wrong-shape sidecar (missing `records`,
+entry fields not in writer shape) raises ValueError with zero
+stdout and no writes instead of printing an R measured from
+defaulted state; an absent sidecar remains the defined
+fresh-store state, and tracker behavior for other commands is
+unchanged. Critic round 2 fix (2026-12-25): the sidecar check
+now also refuses writer-impossible entry state the tracker would
+silently fold into R — `created`/recall ticks in the future
+relative to the validated payload tick (passed from
+`cmd_development`; `activation()` clamps future ticks instead of
+refusing), duplicate recall ticks (`note_recall` dedupes),
+negative `importance`
+(starts at 0.0, every caller adds a non-negative delta), and
+`importance`/`unengaged` past a generous writer-plausible bound
+of 10,000,000 (`MAX_SALIENCE_ACCUMULATION`): neither accumulates
+under a writer cap, but both are bounded by lifetime events on
+one record (importance deltas are at most 1.0 each, unengaged is
++1 per surfacing), so the bound means ten million events on a
+single record — far past any realistic lifetime and the critic's
+2000-event accumulation case — while absurd corrupt values
+(importance 1e308, unengaged 2^62) are refused. The sidecar tree
+check no longer inherits the payload tree's commitment
+`due_tick` huge-int exemption, which has no writer field in the
+sidecar. Writer-produced shapes (tracker API state, extra keys
+round-tripped by the loader) remain accepted, as does the absent
+sidecar. Live-verification correction (2026-12-25): round 2 also
+refused a recall tick before its entry's `created`, on the
+premise that no caller produces it — design-lead live
+verification falsified that premise: the live salience.json
+(2221 entries, tick 1787) contains 1 entry with recall tick 39
+< created tick 45, so recall<created is writer-produced state
+and the refusal bricked the command in vivo (the spec's revert
+signal: validator rejecting writer-produced state). That one
+refusal is removed; the critic r2 test pinning it now asserts
+acceptance (test-premise drift, design-lead authorized), and
+every other round-2/3 check (future created/recall, duplicate
+recalls, negative/absurd importance, absurd unengaged, no
+`due_tick` exemption in the sidecar tree) stands — all verified
+clean against the live sidecar (0 duplicates, 0 negative
+importance, max importance 1.0, max unengaged 26, 0 future
+ticks). Absent vs present-empty distinguished; undefined
+R/min/max/since named, never quiet
+zeros. Owns no sidecar, writes nothing. Fitness: seeded hand
+counts exact (era/source sums, boundary ticks, at-floor at the
+0.501/0.5011 boundary, sentinel never-used), agreement with
+`mind learning`/drift numbers on the same state, fresh-store
+defined output with nothing minted, read-only sweep (payload +
+every file byte-identical, no .tmp), determinism, dream-tick
+isolation (tick frozen, parameter-like/gap sections
+byte-identical), `--help` lists `development`. Assess after
+2027-01-08; check-back 2027-01-01 (run at a wake? did the plateau
+line change any conduct, or was the plateau explicitly
+accepted?).
+
+## 2026-12-25 — surprise-triggered reflection gate assessed KEEP (Domain 13 mutation, assess window closed)
+
+Shipped 2026-12-11, assessed on schedule: targeted tests
+(`tests/test_surprise_reflection.py` + critic r1 + r2) 33 passed. In vivo
+the gate fired as designed at least once: a realization (swing tick 1657,
+convergence 1664) was followed by both narrative claims banking
+`updated_tick` 1665 — an off-interval tick (1665 % 12 = 9) — at the 0.5
+confidence floor, stale 122 ticks at tick 1787. No misfired gate judged,
+no revert signal; the instrument is not inert. Documented limitations
+from the ship note stand (interval-then-surprise over-decay and
+force+surprise double-apply, both pre-existing class). Verdict: KEEP.
+
 ## 2026-12-24 — `mind resets` state-reset audit instrument (Domain 26, State reset artifacts)
 
 New read-only command (`calibos_mind/resets.py`, wiring in `cli.py`,

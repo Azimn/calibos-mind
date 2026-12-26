@@ -40,6 +40,7 @@ indefinitely. Quick reference:
     mind predictions                     prediction-error traces: counts, trace rate over the last 100 prediction-carrying events, recent + largest errors (read-only)
     mind access                           access report: view composition, available vs unavailable, view shows N of M (read-only)
     mind resets                           state-reset audit: view boundary, unavailable by cause, proposals + oldest pending age, archive, stamp coverage, liveness + gaps (read-only)
+    mind development                      developmental-history timeline: 4-era record accumulation by source, learned-preference/habit/claim change timing + explicit gaps (read-only)
     mind conflicts [--all]               contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)
     mind motivation                        motivation report: per-need level/felt band, conduct share, near-tie involvement, narrative claims (read-only)
     mind decisions                         decisions report: habit-bypass counterfactual traces (chosen vs foregone, per habit, margins, rate) + ambivalence onsets/near-ties (read-only)
@@ -2957,6 +2958,111 @@ def cmd_resets(args):
     return 0
 
 
+def cmd_development(args):
+    """Developmental-history timeline report (Domain 27):
+    accumulated change partitioned over elapsed life — tick/records
+    grown vs authored with salience share R, 4-era record
+    accumulation by source, learned-preference update timing
+    (min/max/since/by-era) with authored preferences counted as
+    initialization, formed/authored habits with strength and
+    last-used (never-used sentinel rendered as such), and
+    narrative-claim timing with at-floor counts (counts/ticks
+    only; claim text never shown) — plus explicit gap lines: no
+    critical period, no maturation/aging measure, accumulation is
+    not development, initialization is not personal experience,
+    habit formation ticks are not recorded. It installs no
+    critical period, maturation, aging, or quirk as theater.
+
+    Read-only: the raw payload is pre-validated from a mode=ro
+    read before the subject is constructed (the loader would
+    otherwise rebuild a missing/falsy section as empty and default
+    missing preference/habit fields, printing measured zeros over
+    a corrupted store), and so is the salience sidecar R is
+    computed from (the tracker loader silently defaults an
+    unparseable / non-object / section-less sidecar to empty, so
+    a corrupt sidecar would otherwise print an R measured from
+    defaulted state, and writer-impossible entry state — future
+    created/recall ticks against the validated payload tick,
+    duplicate recalls, negative/absurd importance
+    or unengaged — would silently move R; an absent sidecar is
+    the defined fresh-store state — resets precedent: every file
+    input the command reads
+    is validated first, scoped to this command), then
+    development_report() is a pure read
+    of one inspect() snapshot plus the salience tracker, and the
+    report dict is built in full before anything is printed, so a
+    malformed store raises ValueError before any partial report
+    reaches stdout. Never writes the store or any sidecar, and
+    mints none on a fresh store — this command owns no state, so
+    any write would be a defect. R and the min/max/since values
+    render undefined when they have no denominator, never a quiet
+    zero. I/O-class failures (missing/unreadable DB, sqlite
+    errors) propagate unmasked.
+    """
+    from .development import (development_report,
+                              format_development_report,
+                              validate_raw_payload,
+                              validate_salience_sidecar)
+    import sqlite3
+    con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    try:
+        row = con.execute(
+            "SELECT payload FROM subject WHERE id = 1").fetchone()
+    finally:
+        con.close()
+    if row is None:
+        raise ValueError(
+            "malformed store: no subject snapshot (id=1) — "
+            "required sections are missing, not empty")
+
+    def _development_no_duplicate_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"duplicate key {key!r}")
+            obj[key] = value
+        return obj
+
+    def _development_no_constants(name):
+        raise ValueError(f"non-finite constant {name}")
+
+    try:
+        payload = json.loads(
+            row[0],
+            object_pairs_hook=_development_no_duplicate_keys,
+            parse_constant=_development_no_constants)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(
+            f"malformed store: payload is not valid JSON "
+            f"({exc})") from exc
+    validate_raw_payload(payload)
+    # The salience sidecar is the other file input R reads: the
+    # tracker loader silently defaults a corrupt one to empty, so
+    # validate it before construction too (absent = fresh store,
+    # defined; present-but-corrupt raises, zero stdout, no write).
+    # Pass the payload tick validate_raw_payload just validated,
+    # so future created/recall ticks in the sidecar are refused
+    # instead of clamped into R by activation().
+    validate_salience_sidecar(SALIENCE, payload["engine"]["tick"])
+    # Narrow conversion, load + snapshot only (prospection/resets
+    # pattern): a payload section outside development's validation
+    # corrupted to the wrong type can still make the engine loader
+    # raise AttributeError/TypeError/KeyError inside _subject();
+    # that is malformed input and surfaces as ValueError, zero
+    # stdout. Unrelated failures propagate unmasked; original
+    # chained.
+    try:
+        subject = _subject()
+        state = subject.inspect()
+    except (AttributeError, TypeError, KeyError) as exc:
+        raise ValueError(
+            f"malformed store: payload failed to load "
+            f"({type(exc).__name__}: {exc})") from exc
+    rep = development_report(state, _tracker(subject))
+    print(format_development_report(rep), end="")
+    return 0
+
+
 def cmd_conflicts(args):
     """Contradiction-flag report (Domain 24): every flag in the
     proposals journal, one line each, for waker adjudication.
@@ -4534,6 +4640,9 @@ def main(argv=None):
 
     p = sub.add_parser("resets", help="state-reset audit: view boundary, unavailable by cause, consolidation proposals + oldest pending age, archive entries, thinker-stamp coverage, wake liveness + explicit gaps (read-only)")
     p.set_defaults(func=cmd_resets)
+
+    p = sub.add_parser("development", help="developmental-history timeline: tick/records grown vs authored with R, 4-era record accumulation by source, learned-preference update timing by era, formed/authored habits with last-used, narrative-claim timing + explicit gaps (read-only)")
+    p.set_defaults(func=cmd_development)
 
     p = sub.add_parser("conflicts", help="contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)")
     p.add_argument("--all", action="store_true",
