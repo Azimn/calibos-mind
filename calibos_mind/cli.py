@@ -41,6 +41,7 @@ indefinitely. Quick reference:
     mind access                           access report: view composition, available vs unavailable, view shows N of M (read-only)
     mind resets                           state-reset audit: view boundary, unavailable by cause, proposals + oldest pending age, archive, stamp coverage, liveness + gaps (read-only)
     mind development                      developmental-history timeline: 4-era record accumulation by source, learned-preference/habit/claim change timing + explicit gaps (read-only)
+    mind pathdependence                   path-dependence report: live sequence-sensitive state (formed habits, bypass traces, learned preferences, claims, relationship familiarity) + synthetic matched-totals order-swap probe + explicit gaps (read-only)
     mind conflicts [--all]               contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)
     mind motivation                        motivation report: per-need level/felt band, conduct share, near-tie involvement, narrative claims (read-only)
     mind decisions                         decisions report: habit-bypass counterfactual traces (chosen vs foregone, per habit, margins, rate) + ambivalence onsets/near-ties (read-only)
@@ -3063,6 +3064,104 @@ def cmd_development(args):
     return 0
 
 
+def cmd_pathdependence(args):
+    """Path-dependence report (Domain 28): live sequence-sensitive
+    state — tick/records grown vs authored with salience share R,
+    formed habits with strength and last-used (never-used sentinel
+    rendered as such), bypass traces total + last 100 ticks,
+    learned-preference and narrative-claim update timing
+    (counts/ticks only; claim and preference text never shown),
+    relationship count with distinct familiarity values — plus a
+    synthetic matched-totals order-swap probe on the real
+    HabitFormationTracker (same observation multiset, co-fires
+    first vs different-action first, predicted divergence stated
+    before running, same-order control), and explicit gap lines:
+    no live twin / no live-history order-swap, mechanism probe is
+    not a person-level claim, volume/R is not sequence evidence,
+    identical familiarity means no differentiated relationship
+    trajectory, early-experience interpretation shift untested.
+    It installs no quirk, grudge, bias, or formative weighting.
+
+    Read-only: the raw payload is pre-validated from a mode=ro
+    read before the subject is constructed (the loader would
+    otherwise rebuild a missing/falsy section as empty and
+    default missing fields, printing measured zeros over a
+    corrupted store), and so are the salience sidecar R is
+    computed from and the counterfactual sidecar bypass counts
+    read (duplicate keys, non-finite values, and future bypass
+    ticks refused; absent sidecars are the defined fresh-store
+    state, distinct from present-empty — development pattern:
+    every file input the command reads is validated first,
+    scoped to this command), then pathdependence_report() is a
+    pure read of one inspect() snapshot plus the salience
+    tracker and the counterfactual sidecar, and the report dict
+    is built in full before anything is printed, so a malformed
+    store raises ValueError before any partial report reaches
+    stdout. The probe's tracker state lives only under a fresh
+    tempfile directory and is removed on exit. Never writes the
+    store or any sidecar, and mints none on a fresh store —
+    this command owns no state, so any write would be a defect.
+    R and the max/since values render undefined when they have
+    no denominator, never a quiet zero. I/O-class failures
+    (missing/unreadable DB, sqlite errors) propagate unmasked.
+    """
+    from .pathdependence import (format_pathdependence_report,
+                                 pathdependence_report,
+                                 validate_raw_payload)
+    import sqlite3
+    con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    try:
+        row = con.execute(
+            "SELECT payload FROM subject WHERE id = 1").fetchone()
+    finally:
+        con.close()
+    if row is None:
+        raise ValueError(
+            "malformed store: no subject snapshot (id=1) — "
+            "required sections are missing, not empty")
+
+    def _pathdependence_no_duplicate_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"duplicate key {key!r}")
+            obj[key] = value
+        return obj
+
+    def _pathdependence_no_constants(name):
+        raise ValueError(f"non-finite constant {name}")
+
+    try:
+        payload = json.loads(
+            row[0],
+            object_pairs_hook=_pathdependence_no_duplicate_keys,
+            parse_constant=_pathdependence_no_constants)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(
+            f"malformed store: payload is not valid JSON "
+            f"({exc})") from exc
+    validate_raw_payload(payload, counterfactual_path=COUNTERFACTUAL,
+                         salience_path=SALIENCE)
+    # Narrow conversion, load + snapshot only (development
+    # pattern): a payload section outside pathdependence's
+    # validation corrupted to the wrong type can still make the
+    # engine loader raise AttributeError/TypeError/KeyError
+    # inside _subject(); that is malformed input and surfaces as
+    # ValueError, zero stdout. Unrelated failures propagate
+    # unmasked; original chained.
+    try:
+        subject = _subject()
+        state = subject.inspect()
+    except (AttributeError, TypeError, KeyError) as exc:
+        raise ValueError(
+            f"malformed store: payload failed to load "
+            f"({type(exc).__name__}: {exc})") from exc
+    rep = pathdependence_report(
+        state, _tracker(subject), counterfactual_path=COUNTERFACTUAL)
+    print(format_pathdependence_report(rep), end="")
+    return 0
+
+
 def cmd_conflicts(args):
     """Contradiction-flag report (Domain 24): every flag in the
     proposals journal, one line each, for waker adjudication.
@@ -4643,6 +4742,9 @@ def main(argv=None):
 
     p = sub.add_parser("development", help="developmental-history timeline: tick/records grown vs authored with R, 4-era record accumulation by source, learned-preference update timing by era, formed/authored habits with last-used, narrative-claim timing + explicit gaps (read-only)")
     p.set_defaults(func=cmd_development)
+
+    p = sub.add_parser("pathdependence", help="path-dependence report: tick/records grown vs authored with R, formed habits with last-used, bypass traces total + last 100 ticks, learned-preference/narrative-claim update timing, relationship familiarity distinct values, synthetic matched-totals order-swap probe on the real habit tracker + explicit gaps (read-only)")
+    p.set_defaults(func=cmd_pathdependence)
 
     p = sub.add_parser("conflicts", help="contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)")
     p.add_argument("--all", action="store_true",

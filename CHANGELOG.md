@@ -11,6 +11,65 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-26 — decisions report instrument assessed KEEP (Domain 28 review)
+
+Fitness window closed (assess_after 2026-12-26): tests/test_decisions.py
+22 passed; live `mind decisions` at tick 1803 reports 68 bypass traces
+(7 in last 100 ticks), all approach over seek_contact via
+formed:attachment:approach, margin min 0.1042 max 0.1198 mean 0.1151,
+most recent tick 1792; ambivalence 64 markers (53 onsets, 11 offsets),
+23 near-ties. Coherent with ship-time hand counts and continued
+accumulation; no revert signal. Kept.
+
+## 2026-12-26 — `mind pathdependence` matched-totals order-swap probe + live sequence-sensitive state (Domain 28, Lack of path dependence)
+
+New read-only command (`calibos_mind/pathdependence.py`, wiring in
+`cli.py`, `tests/test_pathdependence.py`): Article 28 rejects an
+information-volume criterion — the diagnostic is explicitly
+predicted sequence-sensitive consequences at matched totals — so
+this builds the missing probe and labels volume/R accumulation,
+never sequence evidence. Live section reuses existing readers
+(development.py for tick/records/R/formed habits/learned
+preferences/narrative claims, decisions.py for bypass traces,
+relationships.py for familiarity; no definition forked): formed
+habits with strength/last-used (never-used sentinel rendered
+"never used"), bypass traces total + last 100 ticks (absent
+sidecar distinguished from present-empty), learned-preference
+and claim count/max `updated_tick`/ticks-since (text never
+rendered), relationship count with distinct familiarity values
+so identical-template trajectory absence is visible. Synthetic
+probe (mechanism-level, labelled as such, tempfile state cleaned
+up, live store untouched): same multiset of (trigger, action,
+dominant_need, need-delta) observations fed to the real
+`HabitFormationTracker.observe_tick` — sequence A 3x
+(loneliness, seek_contact) then 2x (loneliness, approach),
+sequence B the same observations different-action first; tick
+stamps are sequence positions in both. Predicted before running
+from the formation/decay rules (crystallize 0.45 on the 3rd
+co-fire, disuse decay -0.05 only after formation): A ends 0.35,
+B ends 0.45, divergence -0.10; same-order control identical.
+Explicit gap lines always print: no live twin / no live-history
+order-swap run; mechanism probe is not a person-level
+path-dependence claim; volume/R is not sequence evidence;
+identical familiarity across more than one relationship means
+no differentiated relationship trajectory (wording tracks the
+count and distinct count; zero or one relationship is named as
+no trajectory defined/comparable, never template agreement;
+non-string relationship keys are refused with ValueError
+before delegating to relationships.py);
+early-experience interpretation shift untested. Fail-loud:
+raw payload (mode=ro, duplicate keys/non-finite rejected),
+salience sidecar, and counterfactual sidecar (duplicate keys,
+non-finite anywhere incl. extra fields, future bypass ticks)
+pre-validated before subject construction; malformed raises
+ValueError with zero stdout; absent vs present-empty defined,
+nothing minted; read-only byte-identical, no `.tmp` shadow;
+dream isolation; determinism. Installs no quirk, grudge, bias,
+or formative weighting as theater. Assess after 2027-01-09;
+check-back 2027-01-02 (run at a wake; before citing history as
+constraining conduct, state one predicted sequence-sensitive
+consequence or explicitly decline the claim).
+
 ## 2026-12-25 — `mind development` developmental-history timeline instrument (Domain 27, Lack of developmental history)
 
 New read-only command (`calibos_mind/development.py`, wiring in
