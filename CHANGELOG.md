@@ -11,6 +11,78 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-27 — `mind idiosyncrasy` stable-differentiation inventory (Domain 29, Lack of idiosyncrasy)
+
+New read-only command (`calibos_mind/idiosyncrasy.py`, wiring in
+`cli.py`, `tests/test_idiosyncrasy.py`): Article 29 idiosyncrasy is
+stable differentiation with a traceable history, not arbitrary
+eccentricity, and the diagnostic is comparable agents given
+different benign experiences with surface vocabulary controlled —
+no instrument separated traceable-history differentiation from
+authored/generic template or floor, so this builds only the
+inventory and installs no quirk, eccentricity, grudge, or bias as
+theater. Seven channels, each mechanically classified from its
+measured values (differentiated = more than one distinct measured
+value; identical-template = more than one item, one distinct
+value; single; none; at-floor for all-at-floor narrative claims),
+reusing existing readers/validators with no definition forked
+(personality_report.py conduct; learning.py/development.py
+habit/preference/claim validators; relationships.py familiarity):
+conduct lifetime/window counts/shares, actions present, top
+action(s)/share, window-vs-lifetime drift L1 (undefined below
+MIN_WINDOW, never a quiet zero); formed habits with distinct
+strengths/values/range, distinct last-used (never-used sentinel
+rendered "never used"), at/above bypass count; authored habits
+labelled initialization (identical strengths across more than
+one = identical-template, not history); learned/authored
+preferences with distinct (valence, confidence) pairs, valence
+signs, learned updated_tick min/max/since-max (target text never
+rendered); narrative claims with distinct confidences and
+at-floor count (claim text never rendered); relationships with
+distinct familiarity values (person names never rendered).
+Summary counts the seven channels by classification, explicitly
+not a score of individuality. Distinct-value counting is exact
+(raw values in sets, no float() collapse of large ints; int/float
+equality still collapses). Explicit gap lines always print: no
+comparable agent given different benign experiences has been run
+(live twin Jay-gated); surface vocabulary uncontrolled;
+authored/template/floor channels are not traceable-history
+differentiation; learned-preference recency wording tracks the
+measured ticks-since-max; cross-context coherence unmeasured;
+injected oddity refused as theater. Fail-loud: raw payload
+(mode=ro, duplicate keys/non-finite rejected) and the
+personality-drift sidecar pre-validated before subject
+construction; malformed raises ValueError with zero stdout;
+fresh/absent/present-empty defined, nothing minted; read-only
+byte-identical, no `.tmp` shadow; dream isolation; determinism.
+Assess after 2027-01-10; check-back 2027-01-03 (run at a wake;
+before claiming a preference/habit is "mine"/idiosyncratic, name
+its traceable history or decline the claim).
+Critic round 1 fix (same day, 5 failing tests in
+tests/test_idiosyncrasy_critic_r1.py, all fixed in code, no test
+weakened): classification now tracks every printed measured
+value — conduct classifies over distinct (lifetime, window)
+count pairs per action (equal lifetime 500/500 with window 99/1
+and drift 0.98 is differentiated, not identical-template), and
+learned preferences over distinct (valence, confidence,
+updated_tick) triples (identical pairs updated at ticks 5 vs
+195 are differentiated), consistent with formed habits
+including last-used; the per-channel basis is stated in the
+report header and the conduct/learned lines carry their
+distinct-pair/triple counts. Authored habits/preferences,
+claims, and relationships still classify on their printed
+value only. Familiarity representatives are canonical, never
+insertion-chosen: an equal int/float class renders the exact
+int (1/1.0 -> 1, 2/2.0 -> 2), signed zero renders 0.0, and
+large ints (2**60, 2**60+1) keep full precision with no
+float() collapse, so swapping which unrendered person holds
+which spelling changes no text. Adjacent channels audited for
+the same rendering class: authored strengths, claim
+confidences, and preference pairs render counts only;
+formed strengths render canonical floats with -0.0 normalized
+(the writer domain [0.3, 0.7] already excludes signed zero and
+ints there).
+
 ## 2026-12-26 — decisions report instrument assessed KEEP (Domain 28 review)
 
 Fitness window closed (assess_after 2026-12-26): tests/test_decisions.py

@@ -42,6 +42,7 @@ indefinitely. Quick reference:
     mind resets                           state-reset audit: view boundary, unavailable by cause, proposals + oldest pending age, archive, stamp coverage, liveness + gaps (read-only)
     mind development                      developmental-history timeline: 4-era record accumulation by source, learned-preference/habit/claim change timing + explicit gaps (read-only)
     mind pathdependence                   path-dependence report: live sequence-sensitive state (formed habits, bypass traces, learned preferences, claims, relationship familiarity) + synthetic matched-totals order-swap probe + explicit gaps (read-only)
+    mind idiosyncrasy                     idiosyncrasy inventory: stable-differentiation channels (conduct, formed/authored habits, learned/authored preferences, narrative claims, relationship familiarity) each mechanically classified differentiated/identical-template/single/none/at-floor + explicit gaps (read-only)
     mind conflicts [--all]               contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)
     mind motivation                        motivation report: per-need level/felt band, conduct share, near-tie involvement, narrative claims (read-only)
     mind decisions                         decisions report: habit-bypass counterfactual traces (chosen vs foregone, per habit, margins, rate) + ambivalence onsets/near-ties (read-only)
@@ -3162,6 +3163,106 @@ def cmd_pathdependence(args):
     return 0
 
 
+def cmd_idiosyncrasy(args):
+    """Idiosyncrasy inventory (Domain 29): stable differentiation
+    with a traceable history, not arbitrary eccentricity — seven
+    channels (conduct lifetime/window counts/shares, actions
+    present, top-action share, window-vs-lifetime drift L1;
+    formed habits with distinct strengths/values/range, distinct
+    last-used, at/above bypass; authored habits labelled
+    initialization; learned/authored preferences with distinct
+    (valence, confidence) pairs, valence signs, learned recency;
+    narrative claims with distinct confidences and at-floor
+    count; relationships with distinct familiarity values), each
+    mechanically classified differentiated / identical-template /
+    single / none / at-floor from its measured values, plus a
+    channel-classification summary explicitly not a score of
+    individuality, and explicit gap lines: no comparable agent
+    given different benign experiences (live twin Jay-gated),
+    surface vocabulary uncontrolled, authored/template/floor is
+    not traceable-history differentiation, learned-preference
+    recency tracks the measured ticks-since-max, cross-context
+    coherence unmeasured, injected oddity refused as theater.
+    Preference target text, claim text, and person names are
+    never shown. It installs no quirk, eccentricity, grudge, or
+    bias, and does not prove idiosyncrasy.
+
+    Read-only: the raw payload is pre-validated from a mode=ro
+    read before the subject is constructed (the loader would
+    otherwise rebuild a missing/falsy section as empty and
+    default missing fields, printing measured zeros over a
+    corrupted store), and so is the personality-drift sidecar
+    conduct reads (duplicate keys, non-finite values, and future
+    window ticks refused; an absent sidecar is the defined
+    fresh-store state, distinct from present-empty —
+    development/pathdependence pattern: every file input the
+    command reads is validated first, scoped to this command),
+    then idiosyncrasy_report() is a pure read of one inspect()
+    snapshot plus the drift sidecar, and the report dict is
+    built in full before anything is printed, so a malformed
+    store raises ValueError before any partial report reaches
+    stdout. Never writes the store or any sidecar, and mints
+    none on a fresh store — this command owns no state, so any
+    write would be a defect. Undefined shares/top-share/drift/
+    ranges/recency render undefined, never a quiet zero. I/O-
+    class failures (missing/unreadable DB, sqlite errors)
+    propagate unmasked.
+    """
+    from .idiosyncrasy import (format_idiosyncrasy_report,
+                               idiosyncrasy_report,
+                               validate_raw_payload)
+    import sqlite3
+    con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    try:
+        row = con.execute(
+            "SELECT payload FROM subject WHERE id = 1").fetchone()
+    finally:
+        con.close()
+    if row is None:
+        raise ValueError(
+            "malformed store: no subject snapshot (id=1) — "
+            "required sections are missing, not empty")
+
+    def _idiosyncrasy_no_duplicate_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"duplicate key {key!r}")
+            obj[key] = value
+        return obj
+
+    def _idiosyncrasy_no_constants(name):
+        raise ValueError(f"non-finite constant {name}")
+
+    try:
+        payload = json.loads(
+            row[0],
+            object_pairs_hook=_idiosyncrasy_no_duplicate_keys,
+            parse_constant=_idiosyncrasy_no_constants)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(
+            f"malformed store: payload is not valid JSON "
+            f"({exc})") from exc
+    validate_raw_payload(payload, drift_path=PERSONALITY_DRIFT)
+    # Narrow conversion, load + snapshot only (development
+    # pattern): a payload section outside idiosyncrasy's
+    # validation corrupted to the wrong type can still make the
+    # engine loader raise AttributeError/TypeError/KeyError
+    # inside _subject(); that is malformed input and surfaces as
+    # ValueError, zero stdout. Unrelated failures propagate
+    # unmasked; original chained.
+    try:
+        subject = _subject()
+        state = subject.inspect()
+    except (AttributeError, TypeError, KeyError) as exc:
+        raise ValueError(
+            f"malformed store: payload failed to load "
+            f"({type(exc).__name__}: {exc})") from exc
+    rep = idiosyncrasy_report(state, drift_path=PERSONALITY_DRIFT)
+    print(format_idiosyncrasy_report(rep), end="")
+    return 0
+
+
 def cmd_conflicts(args):
     """Contradiction-flag report (Domain 24): every flag in the
     proposals journal, one line each, for waker adjudication.
@@ -4745,6 +4846,9 @@ def main(argv=None):
 
     p = sub.add_parser("pathdependence", help="path-dependence report: tick/records grown vs authored with R, formed habits with last-used, bypass traces total + last 100 ticks, learned-preference/narrative-claim update timing, relationship familiarity distinct values, synthetic matched-totals order-swap probe on the real habit tracker + explicit gaps (read-only)")
     p.set_defaults(func=cmd_pathdependence)
+
+    p = sub.add_parser("idiosyncrasy", help="idiosyncrasy inventory: stable-differentiation channels (conduct counts/shares/top share/drift L1, formed/authored habits, learned/authored preferences, narrative claims, relationship familiarity) each mechanically classified differentiated/identical-template/single/none/at-floor, summary not a score of individuality + explicit gaps (read-only)")
+    p.set_defaults(func=cmd_idiosyncrasy)
 
     p = sub.add_parser("conflicts", help="contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)")
     p.add_argument("--all", action="store_true",
