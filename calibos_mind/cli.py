@@ -43,6 +43,7 @@ indefinitely. Quick reference:
     mind development                      developmental-history timeline: 4-era record accumulation by source, learned-preference/habit/claim change timing + explicit gaps (read-only)
     mind pathdependence                   path-dependence report: live sequence-sensitive state (formed habits, bypass traces, learned preferences, claims, relationship familiarity) + synthetic matched-totals order-swap probe + explicit gaps (read-only)
     mind idiosyncrasy                     idiosyncrasy inventory: stable-differentiation channels (conduct, formed/authored habits, learned/authored preferences, narrative claims, relationship familiarity) each mechanically classified differentiated/identical-template/single/none/at-floor + explicit gaps (read-only)
+    mind friction                         friction audit: constraint-cost channels (cognition admission threshold, deferral weariness terms/raw+effective gates, attention view allocation, deliberation bypass, prompt revision, claim floor) each mechanically classified binding-now/present-not-binding/never-fired/untested-no-ledger + explicit gaps (read-only)
     mind conflicts [--all]               contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)
     mind motivation                        motivation report: per-need level/felt band, conduct share, near-tie involvement, narrative claims (read-only)
     mind decisions                         decisions report: habit-bypass counterfactual traces (chosen vs foregone, per habit, margins, rate) + ambivalence onsets/near-ties (read-only)
@@ -3263,6 +3264,129 @@ def cmd_idiosyncrasy(args):
     return 0
 
 
+def cmd_friction(args):
+    """Friction audit (Domain 30): documented limits should
+    affect allocation, performance, recovery, or revision
+    predictably — six constraint-cost channels (cognition
+    admission: body weariness, focus/fatigue, base vs
+    fatigue-scaled activation threshold, binding now iff
+    scaled > base, historical binding untested-no-ledger;
+    deferral weariness: composed value with body/load/social
+    terms separately, max term(s) named, per-bucket raw
+    gates (as mind agency reports) and effective gates
+    (DeferralTracker.decide, first low-urgency defer — the
+    classification gate) at/above vs below, deferrals
+    sidecar absent never-fired
+    vs present counts; attention allocation: view limit,
+    pinned, ranked room, records total, view share;
+    deliberation bypass: formed habits at/above threshold,
+    bypass traces total retained + last 100 ticks; prompt
+    revision: refused-stale-view vs let-pass/deferred/lapsed/
+    answered outcomes; claim floor: narrative claims total/
+    at-floor/informative), each mechanically classified
+    binding-now / present-not-binding / never-fired /
+    untested-no-ledger, summary explicitly not a friction
+    score, plus explicit gap lines: no cognition-threshold
+    firing ledger, no recovery curve, no latency/compute
+    cost, narrated burden not compared against functional
+    cost (private text never read/rendered), efficiency is
+    not a defect and no dysfunction is manufactured. It
+    installs no cost, latency, or burden, and does not
+    measure friction or consciousness.
+
+    Read-only: the raw payload and every file input (deferrals
+    and counterfactual sidecars, inbox, availability journal)
+    are pre-validated from a mode=ro read before the subject
+    is constructed (the loader would otherwise rebuild a
+    missing/falsy section as empty and default missing fields,
+    printing measured zeros over a corrupted store, and
+    view() reads the availability journal through
+    consolidate.excluded_ids, whose ConsolidationError would
+    leak — agency/idiosyncrasy/resets pattern), then
+    friction_report() is a pure read of one inspect() snapshot
+    plus the live view's size (the same composition `mind
+    access` reports) and the report dict is built in full
+    before anything is printed, so a malformed store or
+    sidecar raises ValueError before any partial report
+    reaches stdout. Never writes the store or any sidecar,
+    and mints none on a fresh store — this command owns no
+    state, so any write would be a defect. Undefined values
+    (absent-deferral open items, view share over zero
+    records) render undefined, never quiet zeros. I/O-class
+    failures (missing/unreadable DB, sqlite errors) propagate
+    unmasked.
+    """
+    from .consolidate import ConsolidationError
+    from .friction_report import (format_friction_report,
+                                  friction_report,
+                                  validate_raw_payload)
+    import sqlite3
+    con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    try:
+        row = con.execute(
+            "SELECT payload FROM subject WHERE id = 1").fetchone()
+    finally:
+        con.close()
+    if row is None:
+        raise ValueError(
+            "malformed store: no subject snapshot (id=1) — "
+            "required sections are missing, not empty")
+
+    def _friction_no_duplicate_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"duplicate key {key!r}")
+            obj[key] = value
+        return obj
+
+    def _friction_no_constants(name):
+        raise ValueError(f"non-finite constant {name}")
+
+    try:
+        payload = json.loads(
+            row[0],
+            object_pairs_hook=_friction_no_duplicate_keys,
+            parse_constant=_friction_no_constants)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(
+            f"malformed store: payload is not valid JSON "
+            f"({exc})") from exc
+    validate_raw_payload(
+        payload, deferrals_path=DEFERRALS,
+        counterfactual_path=COUNTERFACTUAL, inbox_path=INBOX,
+        availability_path=ARCHIVE / "availability.json")
+    # Narrow conversion, load + snapshot only (agency pattern):
+    # a payload section outside friction's validation corrupted
+    # to the wrong type can still make the engine loader raise
+    # AttributeError/TypeError/KeyError inside _subject(); that
+    # is malformed input and surfaces as ValueError, zero
+    # stdout. Unrelated failures propagate unmasked; original
+    # chained.
+    try:
+        subject = _subject()
+        state = subject.inspect()
+    except (AttributeError, TypeError, KeyError) as exc:
+        raise ValueError(
+            f"malformed store: payload failed to load "
+            f"({type(exc).__name__}: {exc})") from exc
+    try:
+        view_size = len(subject.workspace.view().experiences)
+    except ConsolidationError as exc:
+        # Availability validated above; a failure here means it
+        # changed under us. Still ValueError, zero stdout.
+        raise ValueError(
+            f"malformed availability journal at "
+            f"{ARCHIVE / 'availability.json'}: {exc}") from exc
+    rep = friction_report(
+        state, deferrals_path=DEFERRALS,
+        counterfactual_path=COUNTERFACTUAL, inbox_path=INBOX,
+        availability_path=ARCHIVE / "availability.json",
+        view_size=view_size)
+    print(format_friction_report(rep), end="")
+    return 0
+
+
 def cmd_conflicts(args):
     """Contradiction-flag report (Domain 24): every flag in the
     proposals journal, one line each, for waker adjudication.
@@ -4849,6 +4973,9 @@ def main(argv=None):
 
     p = sub.add_parser("idiosyncrasy", help="idiosyncrasy inventory: stable-differentiation channels (conduct counts/shares/top share/drift L1, formed/authored habits, learned/authored preferences, narrative claims, relationship familiarity) each mechanically classified differentiated/identical-template/single/none/at-floor, summary not a score of individuality + explicit gaps (read-only)")
     p.set_defaults(func=cmd_idiosyncrasy)
+
+    p = sub.add_parser("friction", help="friction audit: constraint-cost channels (cognition admission base vs scaled threshold, deferral weariness terms/raw+effective gates, attention view allocation, deliberation bypass traces, prompt-revision outcomes, claim floor) each mechanically classified binding-now/present-not-binding/never-fired/untested-no-ledger, summary not a friction score + explicit gaps (read-only)")
+    p.set_defaults(func=cmd_friction)
 
     p = sub.add_parser("conflicts", help="contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)")
     p.add_argument("--all", action="store_true",

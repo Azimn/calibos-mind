@@ -11,6 +11,71 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-28 — `mind friction` constraint-cost audit (Domain 30, Lack of friction)
+
+New read-only command (`calibos_mind/friction_report.py`, wiring in
+`cli.py`, `tests/test_friction_report.py`): Article 30 documented
+limits should affect allocation, performance, recovery, or revision
+predictably; narrated burden with no functional counterpart is the
+diagnostic discrepancy; manufactured dysfunction is rejected. Real
+costs existed (16-slot view over thousands of records, composed
+weariness at/above both deferral gates, bypass traces,
+refused-stale-view outcomes, claims at the floor) but no instrument
+classified which limits bind vs are decorative vs untested, and the
+fatigue-scaled cognition threshold (friction.py, 2026-09-24) had no
+firing ledger and no read surface showing whether it binds now.
+This builds only the audit surface and installs no dysfunction,
+latency, or burden; friction.py mechanics, the frozen engine, and
+the cartridge are untouched. Six channels, each mechanically
+classified binding-now / present-not-binding / never-fired /
+untested-no-ledger from the printed numbers, reusing the owning
+instruments so numbers agree with `mind agency` / `mind access` /
+`mind personality` on the same state: cognition admission (body
+weariness, focus/fatigue vs floor/ceiling, base vs scaled
+activation threshold via friction.cognition_threshold, binding now
+iff scaled > base, historical binding untested-no-ledger — no
+firing ledger exists); deferral weariness (composed value with
+body/load/social terms separately, max term(s) named incl. ties,
+per-bucket raw gates (agency's numbers) and effective gates
+(DeferralTracker.decide, first low-urgency defer — raw gate plus
+forgotten-item penalty capped at GATE_CAP; the classification
+gate, since the raw verdict claims binding when decide() refuses
+and misses binding above a capped raw gate) at/above vs below
+with equality at/above, deferrals sidecar absent
+never-fired/undefined-as-absent vs present counts incl.
+present-but-never-deferred; a release row with zero items is
+writer-impossible and fails loud); attention allocation (view
+limit, pinned, ranked room, records total/available, view
+size/share via access.py, live view size from the CLI — a
+supplied view size below the pinned count or above the
+available count/view limit is malformed; the availability
+journal's presence/absence is named in the printed line); deliberation bypass (formed habits at/above threshold,
+bypass traces total retained + last 100 ticks); prompt revision
+(refused-stale-view total + last 100 ticks vs let-pass/deferred/
+lapsed/answered); claim floor (claims total/at-floor/informative,
+claim text never rendered). Summary counts the six channels by
+classification, explicitly not a friction score. Explicit gap
+lines always print: no cognition-threshold firing ledger; no
+recovery curve measured (weariness trajectory not recorded); no
+latency/compute cost; narrated burden in thought text not compared
+against functional cost (private text never read/rendered);
+efficiency is not a defect and no dysfunction is manufactured.
+Fail-loud: raw payload (mode=ro, duplicate keys/non-finite
+rejected) and every file input (deferrals, counterfactual, inbox,
+availability journal) pre-validated before subject construction;
+malformed raises ValueError with zero stdout; fresh/absent/
+present-empty defined, nothing minted (genuine absence or a
+dangling symlink only — a symlink loop on any file input is
+present-but-unreadable and raises, never reads as absent);
+printed precision widens wherever rounding would print equality
+beside a strict verdict (base/scaled, weariness vs gate, max-term
+ties); read-only byte-identical,
+no `.tmp` shadow; dream isolation (only attention allocation may
+move, as a dream may add records at the frozen tick); determinism.
+Assess after 2027-01-11; check-back 2027-01-04 (run at a wake;
+before narrating burden/tiredness, name which limit actually binds
+or decline).
+
 ## 2026-12-27 — `mind idiosyncrasy` stable-differentiation inventory (Domain 29, Lack of idiosyncrasy)
 
 New read-only command (`calibos_mind/idiosyncrasy.py`, wiring in
