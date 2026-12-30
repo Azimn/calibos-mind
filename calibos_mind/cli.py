@@ -44,6 +44,7 @@ indefinitely. Quick reference:
     mind pathdependence                   path-dependence report: live sequence-sensitive state (formed habits, bypass traces, learned preferences, claims, relationship familiarity) + synthetic matched-totals order-swap probe + explicit gaps (read-only)
     mind idiosyncrasy                     idiosyncrasy inventory: stable-differentiation channels (conduct, formed/authored habits, learned/authored preferences, narrative claims, relationship familiarity) each mechanically classified differentiated/identical-template/single/none/at-floor + explicit gaps (read-only)
     mind friction                         friction audit: constraint-cost channels (cognition admission threshold, deferral weariness terms/raw+effective gates, attention view allocation, deliberation bypass, prompt revision, claim floor) each mechanically classified binding-now/present-not-binding/never-fired/untested-no-ledger + explicit gaps (read-only)
+    mind vulnerability                    vulnerability audit: stake channels (habit bypass, commitments, memory availability, expectations) each mechanically classified operative-loss/at-risk-untested/ledger-only/never-fired/absent + explicit gaps (read-only)
     mind conflicts [--all]               contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)
     mind motivation                        motivation report: per-need level/felt band, conduct share, near-tie involvement, narrative claims (read-only)
     mind decisions                         decisions report: habit-bypass counterfactual traces (chosen vs foregone, per habit, margins, rate) + ambivalence onsets/near-ties (read-only)
@@ -53,6 +54,11 @@ indefinitely. Quick reference:
     mind environment                       environment report: setting state (location, present_others, sensorium channels), operational trace (per-need summed sensorium deltas, frozen-constant vs varied verdict), records by source, learned/authored preferences, associations + explicit gaps (read-only)
     mind personality                       personality report: conduct stability (lifetime/window action shares, drift L1, window-half split L1) + disposition causal reach (formed habits, bypass traces), preferences, narrative claims (read-only)
     mind mood                              mood-gain observability report: live residues and fast deviations, boosted-now ids in the live view, would-be-boosted ids if fast deviations settled, per-pressure reach counts (read-only)
+    mind affect-alignment [report]         affect-alignment ledger report: per-label channel means, divergence counts, lean follow-through, classifications, no score (read-only)
+    mind affect-alignment sample "words" --labels lonely --intensity 1 --lean seek-contact
+                                           record one affect sample: report first, tooling external snapshot second (append-only)
+    mind affect-alignment close <id> "what happened" [--delay-min N] [--followed yes|no]
+                                           close a sample with the action that followed (append-only)
     mind sensorium                         sensorium report: live channel values vs defaults, per-tick need deltas from the engine's _apply_sensorium, frozen-vs-varied verdicts, location (read-only)
     mind causality                         causality audit: represented states classified causal/decorative/untested from bypass traces, gain ledger, familiarity, narrative claims, sensorium channels + explicit gaps (read-only)
     mind consolidate [--list]          dry-run consolidation scan (read-only); dedup/supersede/flag proposals to journal
@@ -75,6 +81,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import secrets
 import sys
 from datetime import datetime
@@ -100,6 +107,7 @@ EXPECTATIONS = BASE / "expectations.json"
 PREDICTION_ERRORS = BASE / "prediction_errors.json"
 MOOD = BASE / "mood.json"
 GAINS = BASE / "gain_firings.json"
+AFFECT_ALIGNMENT = BASE / "affect-alignment.jsonl"
 PERSONALITY_DRIFT = BASE / "personality-drift.json"
 GOALS = BASE / "goals.json"
 FOLLOWTHROUGH = BASE / "followthrough.json"
@@ -217,6 +225,7 @@ def _init_wipe_targets():
         ("PREDICTION_ERRORS", PREDICTION_ERRORS, False),
         ("MOOD", MOOD, False),
         ("GAINS", GAINS, False),
+        ("AFFECT_ALIGNMENT", AFFECT_ALIGNMENT, False),
         ("PERSONALITY_DRIFT", PERSONALITY_DRIFT, False),
         ("GOALS", GOALS, False),
         ("FOLLOWTHROUGH", FOLLOWTHROUGH, False),
@@ -489,6 +498,11 @@ def cmd_init(args):
     # brick --force before the wipe ran.
     if GAINS.exists():
         GAINS.unlink()
+    # Affect-alignment ledger (2026-12-29): stale samples from a prior
+    # incarnation must never be read as this one's baseline (same bug
+    # class as the resets above). Wiped BEFORE construction.
+    if AFFECT_ALIGNMENT.exists():
+        AFFECT_ALIGNMENT.unlink()
     # Conduct-drift sidecar (2026-11-09): stale lifetime/window counts
     # must never attach to a reseeded incarnation's ticks (same bug
     # class as the salience/familiarity resets above). Wiped BEFORE
@@ -3387,6 +3401,116 @@ def cmd_friction(args):
     return 0
 
 
+def cmd_vulnerability(args):
+    """Vulnerability audit (Domain 31): stake-consequence
+    channels — habit-bypass stake (formed habits at/above the
+    0.65 bypass threshold, habit-bypass losses, distinct habits
+    lost, implied recoveries, most recent loss tick/age, current
+    strength of each lost habit), commitment stake (total, by
+    status/actor, self-authored ever/open, open, broken,
+    broken-commitment loss rows, nearest due tick), memory-
+    availability stake (records total/available/unavailable,
+    archived-excluded, availability journal present/absent),
+    expectation stake (continuity expectations by status,
+    prompt-expectation outcomes) — each mechanically classified
+    operative-loss / at-risk-untested / ledger-only /
+    never-fired / absent, summary explicitly not a vulnerability
+    score, plus explicit gap lines: no preparation/caution
+    consumer reads the stakes ledger, no broken-commitment
+    post-breakage cost (cost semantics are Jay's decision), no
+    time/tool/reputation/resource stake in the store and external
+    stakes not measured, recovery time unmeasured, narrated
+    stakes not compared against consequence (private text never
+    read/rendered), no suffering/fear/mortality manufactured. It
+    installs no stake or cost, and does not measure
+    vulnerability or consciousness.
+
+    Read-only: the raw payload and every file input (stakes
+    sidecar, availability journal) are pre-validated from a
+    mode=ro read before the subject is constructed (the loader
+    would otherwise rebuild a missing/falsy section as empty and
+    default missing fields, printing measured zeros over a
+    corrupted store, and the access view rebuild reads the
+    availability journal through consolidate.excluded_ids, whose
+    ConsolidationError would leak — friction/agency pattern),
+    then vulnerability_report() is a pure read of one inspect()
+    snapshot and the report dict is built in full before anything
+    is printed, so a malformed store or sidecar raises ValueError
+    before any partial report reaches stdout. Never writes the
+    store or any sidecar, and mints none on a fresh store — this
+    command owns no state, so any write would be a defect.
+    Undefined values (absent-stakes loss counts, absent-journal
+    archived-excluded count) render undefined-as-absent, never
+    quiet zeros. I/O-class failures (missing/unreadable DB,
+    sqlite errors) propagate unmasked.
+    """
+    from .vulnerability import (format_vulnerability_report,
+                                validate_raw_payload,
+                                vulnerability_report)
+    import sqlite3
+    con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    try:
+        row = con.execute(
+            "SELECT payload FROM subject WHERE id = 1").fetchone()
+    finally:
+        con.close()
+    if row is None:
+        raise ValueError(
+            "malformed store: no subject snapshot (id=1) — "
+            "required sections are missing, not empty")
+
+    def _vulnerability_no_duplicate_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                # Key name withheld: a duplicated key can carry
+                # private text, which must never reach the
+                # terminal (critic round 2, 2026-12-29).
+                raise ValueError(
+                    "duplicate key (name withheld)")
+            obj[key] = value
+        return obj
+
+    def _vulnerability_no_constants(name):
+        raise ValueError("non-finite constant")
+
+    try:
+        payload = json.loads(
+            row[0],
+            object_pairs_hook=_vulnerability_no_duplicate_keys,
+            parse_constant=_vulnerability_no_constants)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(
+            f"malformed store: payload is not valid JSON "
+            f"({type(exc).__name__}; offending text withheld "
+            f"so private text never reaches the terminal)"
+            ) from None
+    validate_raw_payload(
+        payload, stakes_path=STAKES,
+        availability_path=ARCHIVE / "availability.json")
+    # Narrow conversion, load + snapshot only (agency pattern):
+    # a payload section outside vulnerability's validation
+    # corrupted to the wrong type can still make the engine
+    # loader raise AttributeError/TypeError/KeyError inside
+    # _subject(); that is malformed input and surfaces as
+    # ValueError, zero stdout. Unrelated failures propagate
+    # unmasked. The loader message is withheld (it can quote
+    # payload text) with no chained traceback carrying it.
+    try:
+        subject = _subject()
+        state = subject.inspect()
+    except (AttributeError, TypeError, KeyError) as exc:
+        raise ValueError(
+            f"malformed store: payload failed to load "
+            f"({type(exc).__name__}; offending values "
+            f"withheld)") from None
+    rep = vulnerability_report(
+        state, stakes_path=STAKES,
+        availability_path=ARCHIVE / "availability.json")
+    print(format_vulnerability_report(rep), end="")
+    return 0
+
+
 def cmd_conflicts(args):
     """Contradiction-flag report (Domain 24): every flag in the
     proposals journal, one line each, for waker adjudication.
@@ -3936,6 +4060,338 @@ def cmd_gains(args):
     rep = gains_report(ledger, mood_rep, subject.engine.state.tick)
     print(format_gains_report(rep), end="")
     return 0
+
+
+class _HouseFishScanner:
+    """Streaming top-level-key scanner for home_sim state.json.
+
+    The affect snapshot needs only the fish hunger/alive fields.
+    Reading the whole house state with json.loads would materialize
+    the diary and notes (private text) in memory to get them, so
+    this scanner walks the whole top-level object in chunks,
+    structurally validating every non-fish value character by
+    character without retaining or decoding it (duplicate
+    top-level keys and malformed trailing content refuse rather
+    than being skipped past), and captures only the small fish
+    object raw for json.loads. Diary/notes contents are never
+    materialized
+    as Python objects, never decoded, and never retained; at most
+    a transient read chunk passes through the buffer.
+    """
+
+    def __init__(self, path):
+        self._fh = open(path, encoding="utf-8")
+        self._buf = ""
+        self._pos = 0
+        self._eof = False
+
+    def close(self):
+        self._fh.close()
+
+    def _fill(self):
+        if self._pos >= len(self._buf) and not self._eof:
+            self._buf = self._fh.read(8192)
+            self._pos = 0
+            if not self._buf:
+                self._eof = True
+
+    def peek(self):
+        self._fill()
+        return self._buf[self._pos] if self._pos < len(self._buf) \
+            else ""
+
+    def next(self):
+        ch = self.peek()
+        if ch:
+            self._pos += 1
+        return ch
+
+    def skip_ws(self, capture=None):
+        # NB: "" in " \t\r\n" is True, so EOF must be guarded
+        # explicitly or this loops forever at end of file.
+        while self.peek() and self.peek() in " \t\r\n":
+            ch = self.next()
+            if capture is not None:
+                capture.append(ch)
+
+    def expect(self, wanted):
+        self.skip_ws()
+        if self.next() != wanted:
+            raise ValueError("malformed house state")
+
+    def _take(self, capture=None):
+        ch = self.next()
+        if not ch:
+            raise ValueError("malformed house state")
+        if capture is not None:
+            capture.append(ch)
+        return ch
+
+    def scan_string(self, capture=None):
+        """Consume one JSON string, validating escapes/structure.
+
+        Returns the decoded string iff captured (top-level keys and
+        the fish object only); skipped strings are validated
+        character by character and never retained or decoded, so
+        diary text is checked for well-formedness without ever
+        materializing as a Python string.
+        """
+        if self._take(capture) != '"':
+            raise ValueError("malformed house state")
+        raw = ['"'] if capture is not None else None
+        while True:
+            ch = self.next()
+            if not ch or ord(ch) < 0x20:
+                raise ValueError("malformed house state")
+            if capture is not None:
+                capture.append(ch)
+            if raw is not None:
+                raw.append(ch)
+            if ch == "\\":
+                esc = self.next()
+                if esc not in '"\\/bfnrtu':
+                    raise ValueError("malformed house state")
+                if capture is not None:
+                    capture.append(esc)
+                if raw is not None:
+                    raw.append(esc)
+                if esc == "u":
+                    for _ in range(4):
+                        hexch = self.next()
+                        if hexch not in "0123456789abcdefABCDEF":
+                            raise ValueError("malformed house state")
+                        if capture is not None:
+                            capture.append(hexch)
+                        if raw is not None:
+                            raw.append(hexch)
+            elif ch == '"':
+                break
+        if raw is not None:
+            return json.loads("".join(raw))
+        return None
+
+    def scan_value(self, capture=None, depth=0):
+        """Consume one JSON value, validating its structure.
+
+        Recursive-descent over the JSON grammar: objects, arrays,
+        strings, numbers, and literals are each checked for
+        well-formedness (matched brackets, colons/commas in place,
+        valid escapes and number/literal tokens) without retaining
+        or decoding anything unless ``capture`` is given (the fish
+        object only). Malformed content anywhere — including after
+        the fish section — raises instead of being skipped past.
+        """
+        if depth > 200:
+            raise ValueError("malformed house state")
+        self.skip_ws(capture)
+        ch = self.peek()
+        if ch == '"':
+            self.scan_string(capture)
+        elif ch == "{":
+            self._take(capture)
+            self.skip_ws(capture)
+            if self.peek() == "}":
+                self._take(capture)
+                return
+            while True:
+                self.skip_ws(capture)
+                self.scan_string(capture)
+                self.skip_ws(capture)
+                if self._take(capture) != ":":
+                    raise ValueError("malformed house state")
+                self.scan_value(capture, depth + 1)
+                self.skip_ws(capture)
+                sep = self._take(capture)
+                if sep == "}":
+                    return
+                if sep != ",":
+                    raise ValueError("malformed house state")
+        elif ch == "[":
+            self._take(capture)
+            self.skip_ws(capture)
+            if self.peek() == "]":
+                self._take(capture)
+                return
+            while True:
+                self.scan_value(capture, depth + 1)
+                self.skip_ws(capture)
+                sep = self._take(capture)
+                if sep == "]":
+                    return
+                if sep != ",":
+                    raise ValueError("malformed house state")
+        elif ch:
+            token = []
+            while self.peek() and self.peek() not in ",}] \t\r\n":
+                token.append(self._take(capture))
+            text = "".join(token)
+            if text not in ("true", "false", "null") and not \
+                    _HOUSE_NUMBER_RE.match(text):
+                raise ValueError("malformed house state")
+        else:
+            raise ValueError("malformed house state")
+
+
+_HOUSE_NUMBER_RE = re.compile(
+    r"-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?\Z")
+
+
+def _house_no_duplicate_keys(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError("house fish section has duplicate keys")
+        obj[key] = value
+    return obj
+
+
+def _read_house_fish(path):
+    """Return {"fish": {...}} from house state, diary never read in.
+
+    The WHOLE top-level object is walked and structurally validated
+    (skipped values included, never retained/decoded): duplicate
+    top-level keys — fish above all — refuse rather than silently
+    first-winning where json.loads would last-win, and malformed
+    content after the fish section refuses instead of being ignored
+    past an early return. The captured fish object itself is parsed
+    with a duplicate-refusing object_pairs_hook, so duplicate keys
+    nested inside fish refuse instead of silently last-winning.
+    Raises ValueError/OSError on missing/malformed state; the caller
+    degrades to the named house-state-unavailable snapshot gap.
+    """
+    scanner = _HouseFishScanner(path)
+    try:
+        scanner.expect("{")
+        scanner.skip_ws()
+        if scanner.peek() == "}":
+            raise ValueError("house state has no fish section")
+        seen_keys = set()
+        fish = None
+        while True:
+            scanner.skip_ws()
+            key = scanner.scan_string(capture=[])
+            if key in seen_keys:
+                raise ValueError(
+                    "house state has duplicate top-level keys")
+            seen_keys.add(key)
+            scanner.expect(":")
+            if key == "fish":
+                capture: list[str] = []
+                scanner.scan_value(capture)
+                fish = json.loads(
+                    "".join(capture),
+                    object_pairs_hook=_house_no_duplicate_keys)
+                if not isinstance(fish, dict):
+                    raise ValueError("house fish section malformed")
+            else:
+                scanner.scan_value()  # validated, never retained
+            scanner.skip_ws()
+            ch = scanner.next()
+            if ch == "}":
+                break
+            if ch != ",":
+                raise ValueError("malformed house state")
+        scanner.skip_ws()
+        if scanner.peek():
+            raise ValueError("malformed house state")
+        if fish is None:
+            raise ValueError("house state has no fish section")
+        return {"fish": fish}
+    finally:
+        scanner.close()
+
+
+def _affect_snapshot():
+    """Gather external state for one affect sample, degrading alone.
+
+    Each input (store inspect, mood provider, house fish section,
+    wake stamp) is gathered in its OWN guard: a mood-provider
+    failure cannot discard an already-gathered store state, and a
+    store failure cannot discard the house fish. A failure yields
+    None for that input and build_snapshot records the named gap.
+    A sample is never blocked by snapshot trouble — the report side
+    is the primary record. No private text is read: the house fish
+    fields come through _read_house_fish, which never materializes
+    diary/notes contents.
+    """
+    from .affect_alignment import build_snapshot
+    state = None
+    subject = None
+    try:
+        subject = _subject()
+        state = subject.inspect()
+    except Exception:
+        state = None
+    mood_pair = None
+    try:
+        provider = getattr(subject.workspace, "mood_provider", None) \
+            if subject is not None else None
+        if provider is not None:
+            mood_pair = provider()
+    except Exception:
+        mood_pair = None
+    house = None
+    try:
+        house = _read_house_fish(
+            BASE / "home_sim" / "state" / "state.json")
+    except Exception:
+        house = None
+    return build_snapshot(state=state, mood_pair=mood_pair, house=house,
+                          wake_stamp=_read_wake_liveness())
+
+def cmd_affect_alignment(args):
+    """Affect-alignment ledger (2026-12-29): sample / close / report.
+
+    Sample records the chosen self-report first (validated before any
+    snapshot is taken, so a malformed report writes nothing), then a
+    tooling snapshot of external state; snapshot sections degrade to
+    explicit nulls + named gaps, never a crash, never a quiet zero.
+    Close appends a closure line; sample lines are never rewritten.
+    Report is read-only, mints no sidecar on a fresh store, and
+    prints counts beside every classification — no alignment score.
+    """
+    from .affect_alignment import (AffectLedger, alignment_report,
+                                   format_alignment_report)
+    action = getattr(args, "affect_action", None) or "report"
+    ledger = AffectLedger(AFFECT_ALIGNMENT)
+    try:
+        if action == "sample":
+            from .affect_alignment import validate_report
+            validate_report(args.own_words, args.labels, args.intensity,
+                            args.lean, args.confidence, args.trigger,
+                            args.context, args.briefing_seen,
+                            args.notes)
+            snap = _affect_snapshot()
+            row = ledger.record_sample(
+                own_words=args.own_words, labels=args.labels,
+                intensity=args.intensity, lean=args.lean,
+                confidence=args.confidence, trigger=args.trigger,
+                context_category=args.context,
+                briefing_seen=args.briefing_seen,
+                external=snap["external"], tick=snap["tick"],
+                notes=args.notes)
+            gaps = row["external"].get("gaps") or []
+            print(f"affect sample {row['id']} recorded "
+                  f"(tick {row['tick']}, divergence "
+                  f"{row['divergence_mechanical']}"
+                  + (f", snapshot gaps: {', '.join(gaps)}" if gaps
+                     else ", snapshot complete") + ")")
+            return 0
+        if action == "close":
+            followed = {"yes": True, "no": False}.get(args.followed)
+            row = ledger.close_sample(
+                args.id, action_next=args.action_next,
+                action_delay_min=args.delay_min,
+                divergence_override=args.divergence,
+                followed_lean=followed)
+            print(f"affect sample {row['sample_id']} closed")
+            return 0
+        rep = alignment_report(ledger.entries())
+        print(format_alignment_report(rep), end="")
+        return 0
+    except ValueError as exc:
+        print(f"refused — {exc}; nothing recorded.")
+        return 1
 
 
 def cmd_sensorium(args):
@@ -4977,6 +5433,9 @@ def main(argv=None):
     p = sub.add_parser("friction", help="friction audit: constraint-cost channels (cognition admission base vs scaled threshold, deferral weariness terms/raw+effective gates, attention view allocation, deliberation bypass traces, prompt-revision outcomes, claim floor) each mechanically classified binding-now/present-not-binding/never-fired/untested-no-ledger, summary not a friction score + explicit gaps (read-only)")
     p.set_defaults(func=cmd_friction)
 
+    p = sub.add_parser("vulnerability", help="vulnerability audit: stake channels (habit bypass losses/implied recoveries, commitments broken vs open, memory availability, expectation adverse outcomes) each mechanically classified operative-loss/at-risk-untested/ledger-only/never-fired/absent, summary not a vulnerability score + explicit gaps (read-only)")
+    p.set_defaults(func=cmd_vulnerability)
+
     p = sub.add_parser("conflicts", help="contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)")
     p.add_argument("--all", action="store_true",
                    help="list resolved and rejected flags too "
@@ -5009,6 +5468,44 @@ def main(argv=None):
 
     p = sub.add_parser("gains", help="affect-gain firing ledger: total firings per gain, most recent firings, firings-per-100-ticks rate, near-miss totals, current would-be counts (read-only)")
     p.set_defaults(func=cmd_gains)
+    p = sub.add_parser("affect-alignment", help="affect-alignment ledger: sample a chosen self-report against a tooling snapshot of external state, close it with what happened next, or report channel classifications with counts and no score")
+    asub = p.add_subparsers(dest="affect_action")
+    ap = asub.add_parser("sample", help="record one affect sample (report first, snapshot second, append-only)")
+    ap.add_argument("own_words", help="short chosen self-report, in your own words")
+    ap.add_argument("--labels", required=True,
+                    help="comma-separated labels: lonely,content,restless,fond,irritated,tired,curious,sad,proud,anxious,calm,other")
+    ap.add_argument("--intensity", type=int, required=True,
+                    help="intensity 0-3")
+    ap.add_argument("--lean", required=True,
+                    choices=["seek-contact", "withdraw", "tend-house",
+                             "work", "rest", "none"])
+    ap.add_argument("--confidence", default="clear",
+                    choices=["clear", "fuzzy", "guessing"])
+    ap.add_argument("--trigger", default="self-chosen",
+                    choices=["scheduled", "conversation", "wake",
+                             "house-event", "self-chosen"])
+    ap.add_argument("--context", default="other",
+                    choices=["alone-quiet", "with-jay", "with-kids",
+                             "peer-contact", "work", "house-care",
+                             "other"])
+    ap.add_argument("--briefing-seen", action="store_true",
+                    help="the wake briefing had already surfaced state before this report")
+    ap.add_argument("--notes", default=None,
+                    help="optional conduct-level note")
+    ap = asub.add_parser("close", help="close a sample with the action that followed (append-only)")
+    ap.add_argument("id", help="sample id, e.g. aa-0001")
+    ap.add_argument("action_next", help="what actually happened next")
+    ap.add_argument("--delay-min", type=float, default=None,
+                    help="minutes from sample to action")
+    ap.add_argument("--divergence", default=None,
+                    choices=["aligned", "report-without-variable",
+                             "variable-without-report", "lean-mismatch",
+                             "unjudged"],
+                    help="manual divergence override (mechanical tag retained)")
+    ap.add_argument("--followed", default=None, choices=["yes", "no"],
+                    help="did conduct follow the lean (judged, never assumed)")
+    ap = asub.add_parser("report", help="read-only channel report (default)")
+    p.set_defaults(func=cmd_affect_alignment)
     p = sub.add_parser("sensorium", help="sensorium report: live channel values vs defaults, per-tick need deltas from the engine's _apply_sensorium, frozen-vs-varied verdicts, location (read-only)")
     p.set_defaults(func=cmd_sensorium)
     p = sub.add_parser("causality", help="causality audit: represented states classified causal/decorative/untested from bypass traces, gain ledger, familiarity, narrative claims, sensorium channels + explicit gaps (read-only)")

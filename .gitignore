@@ -112,6 +112,13 @@ recurrence.json
 # which IS tracked; only the per-run firing rows stay private.
 gain_firings.json
 
+# Affect-alignment ledger (2026-12-29): chosen self-reports beside
+# external-state snapshots and closures. Conduct-level but personal;
+# local-only like salience.json — the instrument lives in
+# calibos_mind/affect_alignment.py, which IS tracked.
+affect-alignment.jsonl
+affect-alignment.jsonl.lock
+
 # Carrying-list ablation (2026-10-05): fixed assignment salt and append-only
 # arm log. Private experiment runtime state, local-only like provenance.json
 # — the assignment rule lives in calibos_mind/cli.py (tracked); only the

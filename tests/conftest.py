@@ -60,7 +60,7 @@ REDIRECTED = (
     "MOOD", "ARCHIVE", "PROPOSALS",
     "WAKE_LIVENESS", "ABLATION_SALT_FILE", "ABLATION_LOG",
     "PERSONALITY_DRIFT", "GOALS", "FOLLOWTHROUGH", "STAKES", "DEFERRALS",
-    "SOCIAL_ANCHORS", "RECURRENCE", "GAINS",
+    "SOCIAL_ANCHORS", "RECURRENCE", "GAINS", "AFFECT_ALIGNMENT",
 )
 
 # Basenames for the synthetic tree, mirroring the live layout.
@@ -80,6 +80,7 @@ _FILENAMES = {
     "PREDICTION_ERRORS": "prediction_errors.json",
     "MOOD": "mood.json",
     "GAINS": "gain_firings.json",
+    "AFFECT_ALIGNMENT": "affect-alignment.jsonl",
     "PERSONALITY_DRIFT": "personality-drift.json",
     "GOALS": "goals.json",
     "FOLLOWTHROUGH": "followthrough.json",

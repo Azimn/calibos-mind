@@ -11,6 +11,201 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-29 — affect-alignment ledger (Jay-approved build + baseline)
+
+New instrument (`calibos_mind/affect_alignment.py`, wiring in
+`cli.py`, `tests/test_affect_alignment.py`; design at
+`~/workspace/research_notes/affect-alignment-ledger-design-2026-12-29.md`):
+Jay's question — much of Calibos's emotional processing may happen
+through Muse machinery alongside calibos-mind, so if loneliness
+originates platform-side it must not be pretended away, but the
+external components should align with and reflect the same responses
+so a platform move preserves them. The ledger measures that coupling
+instead of assuming it: `mind affect-alignment sample` records a
+chosen self-report first (own words, fixed-vocabulary labels,
+intensity 0-3, lean, confidence, trigger, context, briefing-seen
+flag), then a tooling snapshot of external state (needs and
+pressure-dominant need, mood residue/fast, contact gaps, house
+location/presence/sensorium/Pip hunger, time since wake, quiet
+hours), each section degrading to explicit nulls plus named gaps,
+never a crash or quiet zero. Append-only JSONL sidecar
+(`affect-alignment.jsonl`, local-only, wiped on reseed, added to the
+conftest redirect set); `close` appends a closure line with the
+action that followed, delay, optional divergence override and
+followed-lean judgment — sample lines are never rewritten, and the
+mechanical divergence tag is retained beside any override.
+Mechanical first pass at declared CHANNEL_THRESHOLD 0.65: reported
+mapped label below threshold is report-without-variable,
+pressure-dominant need's label unreported at/above threshold is
+variable-without-report, all reported mapped labels at/above is
+aligned, otherwise unjudged; lean-mismatch is close-time judgment
+only. Report (`mind affect-alignment`, read-only, mints nothing on a
+fresh store) prints per-label channel means present/absent,
+divergence counts, lean follow-through (unjudged closures counted,
+never assumed), wake briefing-seen split, snapshot gap counts, and
+per-channel classification aligned/report-led/variable-led/silent/
+insufficient-data with counts — no alignment score. Labels with no
+external channel yet (fond, irritated, proud, other) classify
+insufficient-data when reported; naming the missing channel is the
+finding. Conduct-level records only: no private thought, diary,
+inbox, or salience content is read or written, and error paths never
+echo report text. Baseline discipline: 30+ entries before any claim
+or adjustment; this installs no emotion and tunes no need. Assess
+the instrument 2027-01-26.
+
+Critic fix round (same day, 20 attack tests in
+`tests/adversarial/test_critic_affect_alignment.py`, all initially
+failing): appends now hold an flock (`affect-alignment.jsonl.lock`,
+gitignored) and re-check sample ids/closures under it, so
+interleaved writers cannot mint duplicate ids or double-close, and
+a final line missing its trailing newline gets a separator instead
+of fusing with the next append. Ledger reads validate the full
+sample/closure/external schema (duplicate JSON keys refused;
+null-action closures, bogus divergence tags — the mechanical tag
+must recompute from labels/intensity/needs — wrong-typed fields
+all fail loud by line number, contents never shown). The external
+snapshot schema is closed and conduct-level on write and read
+(unknown fields refused, ranges checked, nothing clamped);
+`validate_report` validates notes so the CLI refuses malformed
+reports before snapshot gathering; error paths no longer echo
+submitted labels or close ids. Snapshot sections degrade
+independently in the CLI too (a mood-provider failure keeps the
+gathered store state), every wrong-typed/out-of-range section
+degrades to null plus a named gap, and the house fish fields are
+extracted by a streaming scanner that never materializes
+diary/notes contents. Mechanical divergence: intensity 0 is not a
+report, a reported label with a missing channel is unjudged (not
+aligned by proxy), and dominant-miss considers every tied need.
+Classification minimums bind judged reports (aligned/report-led
+need 5 present samples, variable-led 5 absent-high; judged
+absences cannot pad a verdict), and a reported-but-unmeasurable
+channel is insufficient-data, never silent.
+
+Critic fix round 2 (same day, 11 attack tests in
+`tests/adversarial/test_critic_affect_alignment_r2.py`, 4 initially
+failing): the external schema no longer accepts arbitrary
+identifier text as map keys — needs keys allowlist to the engine
+need vocabulary (`NEED_LANGUAGE`), mood residue/fast keys to the
+pressure vocabulary (`DEFAULT_PRESSURES`), sensorium keys to
+`DEFAULT_SENSORIUM` channels, gap names to the declared
+`GAP_NAMES` vocabulary (mood gap names hyphenated to match, fixing
+a latent self-rejection), and `dominant_need` to a known need or
+null; the snapshot builder drops unknown keys with the named gap
+instead of recording them. House location, present_others, and
+contact-gap person keys have no engine vocabulary, so they are
+constrained to short lowercase identifier tokens with size caps
+and degrade to null plus gap when non-conforming — bounded tokens,
+not free text, and the module docstring now states that invariant
+honestly (a token could still encode one chosen word). The house
+fish scanner now walks and structurally validates the whole
+top-level object (recursive-descent JSON grammar over skipped
+values, still never retaining/decoding diary text): duplicate
+top-level keys refuse instead of silently first-winning, and
+malformed trailing content after the fish section refuses instead
+of being ignored past an early return; both degrade to the named
+house-state-unavailable gap. (This exposed a pre-existing scanner
+EOF loop in `skip_ws` — `"" in " \t\r\n"` is True — fixed.)
+Classification: a channel with any present samples below the
+minimum is insufficient-data however many absent-high samples pad
+it, so one judged report never carries a variable-led verdict;
+pure variable-led (no present samples) still judges on absent-high
+alone.
+
+Critic fix round 3 (same day, attack tests in
+`tests/adversarial/test_critic_affect_alignment_r3.py`): the captured
+house fish object is now parsed with a duplicate-refusing
+`object_pairs_hook`, so duplicate keys nested inside fish refuse
+instead of silently last-winning under plain `json.loads`; the
+refusal degrades to the named house-state-unavailable snapshot gap
+like every other malformed house state.
+
+## 2026-12-29 — `mind vulnerability` stakes-consequence audit (Domain 31, Vulnerability and stakes)
+
+New read-only command (`calibos_mind/vulnerability.py`, wiring in
+`cli.py`, `tests/test_vulnerability.py`): Article 31 — a stake is
+vulnerability only when a represented loss actually changes later
+operating conditions; a ledger entry or a stake that has never
+fired is not an operative loss. Real losses existed (12
+habit-bypass losses, all one habit re-crossing the bypass line;
+15 records unavailable/archived-excluded) beside stakes that have
+never engaged (commitments never broken, none self-authored ever)
+and a stakes ledger nothing reads to steer preparation, caution,
+or allocation before a loss, but no instrument separated operative
+loss from ledger-only and never-fired stakes. This builds only
+the audit surface and installs no suffering, fear, mortality,
+resource loss, habit-protection boost, or broken-commitment cost
+(cost semantics are Jay's decision, per stakes.py); the frozen
+engine and the cartridge are untouched. Four channels, each
+mechanically classified operative-loss / at-risk-untested /
+ledger-only / never-fired / absent from the printed numbers,
+reusing the owning instruments so numbers agree with `mind
+stakes` / `mind agency` / `mind access` / `mind friction` on the
+same state: habit-bypass stake (formed habits total, at/above the
+0.65 bypass threshold with names and strengths, habit-bypass
+losses, distinct habits lost, implied recoveries labelled implied
+— the per-episode latch requires a re-crossing, recovery tick/time
+not recorded — most recent loss tick and age, current strength of
+each lost habit or named absent; operative-loss iff losses > 0);
+commitment stake (total, by status/actor, self-authored ever/open,
+open, broken, broken-commitment loss rows, nearest due tick;
+ledger-only iff broken or broken loss rows > 0, since a breakage
+mints a row and no post-breakage cost consumer exists);
+memory-availability stake (records total/available/unavailable,
+archived-excluded, availability journal present/absent named;
+operative-loss iff unavailable > 0); expectation stake
+(continuity expectations by status, prompt-expectation outcomes
+via agency's counter; ledger-only iff violated + expired + lapsed
++ refused-stale-view > 0). Summary counts the four channels by
+classification, explicitly not a vulnerability score. Explicit
+gap lines always print: no preparation/caution consumer reads the
+stakes ledger (code-audit fact, labelled as such); no
+broken-commitment post-breakage cost, semantics Jay's decision;
+no time/tool/reputation/resource stake in the store and external
+stakes (house, Pip) not measured here; recovery time unmeasured,
+no recovery curve; narrated stakes in thought text not compared
+against consequence (private text never read/rendered); no
+suffering/fear/mortality manufactured. Fail-loud: raw payload
+(mode=ro, duplicate keys/non-finite rejected) and every file input
+(stakes sidecar at its exact writer shape on top of StakesTracker
+validation, availability journal) pre-validated before subject
+construction; malformed raises ValueError with zero stdout —
+including a missing or wrong-typed writer section no channel
+reads (config and config/inner_ear, engine/needs, preferences,
+narrative, memories, beliefs, relationships, life_log,
+current_experience, pressures, sensorium, need_setpoints,
+unresolved, continuity/insights and epistemic_records,
+workspace/sequence, endogenous/body_levels, and the top-level
+pending/trace/cooldowns/noticed/attention/last_clock/
+clock_remainder — required present with writer types in the
+persisted payload, whose key set was verified identical fresh
+vs live; writer fields beyond that set are deliberately not
+required, as siblings require only what they read and the
+loader defaults the rest, so a legacy payload predating one
+stays accepted), which subject construction would otherwise
+silently default/repair under a read-only command (critic
+rounds 1-2) — and private text never reaches an error message
+or its chained traceback (a malformed stakes row's
+description/outcome, every reused section validator's quoted
+offending value, wrong-typed engine/stakes-row ticks, the
+availability-journal validator's quoted fields, and duplicate
+JSON key names in payload/sidecar/journal are all withheld;
+the section is named instead); fresh/absent/present-empty
+defined, nothing
+minted (absent stakes sidecar/journal distinguished from
+present-empty — loss and archived-excluded counts
+undefined-as-absent, never measured zeros, and classifications
+from current state name the absence; genuine absence or a dangling
+symlink only — a symlink loop or FIFO on either file input is
+present-but-unreadable and raises, never reads as absent);
+printed strength precision widens wherever rounding would print a
+strength onto the 0.65 threshold it sits strictly beside (0.6499
+never prints as 0.65); read-only byte-identical, no `.tmp`
+shadow; dream isolation (only memory availability may move, as a
+dream may add records at the frozen tick); determinism. Assess
+after 2027-01-12; check-back 2027-01-05 (run at a wake; before
+claiming something matters or is at risk, name the operative
+consequence channel and number or decline the claim).
+
 ## 2026-12-28 — `mind friction` constraint-cost audit (Domain 30, Lack of friction)
 
 New read-only command (`calibos_mind/friction_report.py`, wiring in
