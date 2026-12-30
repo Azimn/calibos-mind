@@ -67,6 +67,14 @@ followthrough.json
 # per-run loss ledger stays private. The ledger holds verbatim
 # commitment descriptions and outcome text, so it is never tracked.
 stakes.json
+# Deferral buckets (2026-12-30): deferred prompt items and their release
+# decisions. Private runtime state, local-only like stakes.json — the
+# tracker lives in calibos_mind/deferrals.py, which IS tracked; only the
+# per-run buckets stay private. Items carry verbatim prompt text, so the
+# sidecar is never tracked. (It was missing from this file until the
+# opacity audit's critic round caught it: the first defer would have been
+# staged by the daily backup's git add -A.)
+deferrals.json
 # Atomic-save shadows (2026-11-24): every local-only tracker sidecar is
 # written via `<sidecar>.tmp` + os.replace (stakes.py, followthrough.py,
 # habits.py, authored_dormancy.py, consolidate.py). A crash or kill

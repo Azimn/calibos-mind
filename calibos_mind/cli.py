@@ -45,6 +45,7 @@ indefinitely. Quick reference:
     mind idiosyncrasy                     idiosyncrasy inventory: stable-differentiation channels (conduct, formed/authored habits, learned/authored preferences, narrative claims, relationship familiarity) each mechanically classified differentiated/identical-template/single/none/at-floor + explicit gaps (read-only)
     mind friction                         friction audit: constraint-cost channels (cognition admission threshold, deferral weariness terms/raw+effective gates, attention view allocation, deliberation bypass, prompt revision, claim floor) each mechanically classified binding-now/present-not-binding/never-fired/untested-no-ledger + explicit gaps (read-only)
     mind vulnerability                    vulnerability audit: stake channels (habit bypass, commitments, memory availability, expectations) each mechanically classified operative-loss/at-risk-untested/ledger-only/never-fired/absent + explicit gaps (read-only)
+    mind opacity                          opacity audit: view boundary (view shows N of M, unavailable by cause), backup boundary (private runtime paths private-ignored/private-tracked-violation/private-unignored, tracked-runtime exceptions named, unlisted root json counted not named, unavailable-no-git named), conceal channel never-fired/fired/absent-no-sidecar + explicit gaps (read-only)
     mind conflicts [--all]               contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)
     mind motivation                        motivation report: per-need level/felt band, conduct share, near-tie involvement, narrative claims (read-only)
     mind decisions                         decisions report: habit-bypass counterfactual traces (chosen vs foregone, per habit, margins, rate) + ambivalence onsets/near-ties (read-only)
@@ -3511,6 +3512,179 @@ def cmd_vulnerability(args):
     return 0
 
 
+def cmd_opacity(args):
+    """Opacity audit (Domain 32): boundary channels — view
+    boundary (view shows N of M records, unavailable by cause,
+    genuinely-unavailable / fully-shown), backup boundary (the
+    fixed private inventory each private-ignored /
+    private-tracked-violation / private-unignored against the
+    tracked-file list and .gitignore, tracked-runtime
+    exceptions named with counts, other tracked root json/jsonl
+    counted as tracked-runtime-unlisted with filenames never
+    shown, unavailable-no-git named when git is unavailable),
+    conceal channel (CONCEAL lifetime count never-fired / fired /
+    absent-no-sidecar) — summary counts by class, explicitly
+    not an opacity score, plus explicit gap lines: no
+    disclosure ledger, controlled reveal/withhold calibration
+    not run, thinker over-access unmeasured,
+    report-calibration-to-access unmeasured, no opacity/privacy/
+    consciousness claim. It installs no secrecy and does not
+    measure opacity or consciousness.
+
+    Read-only: the backup inputs are gathered read-only
+    (``git ls-files`` in the repo root — BASE must be the repo
+    toplevel, else the channel is named unavailable-no-git —
+    plus reading ``.gitignore``; an absent ``.gitignore`` is the
+    empty text, so private paths honestly report
+    private-unignored), the raw payload and every file/git
+    input are pre-validated from a mode=ro read before the
+    subject is constructed (the loader would otherwise rebuild
+    a missing/falsy section as empty and default missing
+    fields, printing measured zeros over a corrupted store, and
+    the access view rebuild reads the availability journal
+    through consolidate.excluded_ids, whose ConsolidationError
+    would leak — friction/vulnerability pattern), then
+    opacity_report() is a pure read of one inspect() snapshot
+    plus the live view's size (the same composition ``mind
+    access`` reports) and the report dict is built in full
+    before anything is printed, so a malformed store, sidecar,
+    or backup input raises ValueError before any partial report
+    reaches stdout. Never writes the store or any sidecar,
+    stages nothing, and mints none on a fresh store — this
+    command owns no state, so any write would be a defect.
+    Undefined values (no-git backup counts, absent-drift
+    conceal count, absent-journal archived-excluded count)
+    render undefined-as-absent, never quiet zeros. I/O-class
+    failures (missing/unreadable DB, sqlite errors) propagate
+    unmasked.
+    """
+    from .friction_report import _path_present
+    from .opacity import (format_opacity_report, opacity_report,
+                          validate_raw_payload)
+    import sqlite3
+    import subprocess
+
+    def _gather_backup_inputs():
+        """(tracked list, gitignore text), or (None, None) when
+        git is unavailable / BASE is not a repo root. Read-only:
+        ls-files stages nothing. A present-but-unreadable
+        .gitignore (loop/FIFO/non-UTF-8) fails loud instead of
+        reading as absent."""
+        try:
+            top = subprocess.run(
+                ["git", "-C", str(BASE), "rev-parse",
+                 "--show-toplevel"],
+                capture_output=True, timeout=10,
+                stdin=subprocess.DEVNULL)
+            if top.returncode != 0:
+                return None, None
+            toplevel = top.stdout.decode(
+                "utf-8", "surrogateescape").strip()
+            if Path(toplevel).resolve() != Path(BASE).resolve():
+                return None, None
+            listed = subprocess.run(
+                ["git", "-C", str(BASE), "ls-files", "-z"],
+                capture_output=True, timeout=10,
+                stdin=subprocess.DEVNULL)
+            if listed.returncode != 0:
+                return None, None
+        except (OSError, subprocess.TimeoutExpired):
+            return None, None
+        tracked = [entry for entry in listed.stdout.decode(
+            "utf-8", "surrogateescape").split("\0") if entry]
+        gitignore = Path(BASE) / ".gitignore"
+        if not _path_present(gitignore, ".gitignore"):
+            return tracked, ""
+        try:
+            return tracked, gitignore.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise ValueError(
+                f"malformed .gitignore at {gitignore}: present "
+                f"but unreadable ({type(exc).__name__}) — never "
+                f"read as absent") from None
+
+    tracked_files, gitignore_text = _gather_backup_inputs()
+    con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    try:
+        row = con.execute(
+            "SELECT payload FROM subject WHERE id = 1").fetchone()
+    finally:
+        con.close()
+    if row is None:
+        raise ValueError(
+            "malformed store: no subject snapshot (id=1) — "
+            "required sections are missing, not empty")
+
+    def _opacity_no_duplicate_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                # Key name withheld: a duplicated key can carry
+                # private text, which must never reach the
+                # terminal (vulnerability pattern).
+                raise ValueError(
+                    "duplicate key (name withheld)")
+            obj[key] = value
+        return obj
+
+    def _opacity_no_constants(name):
+        raise ValueError("non-finite constant")
+
+    try:
+        payload = json.loads(
+            row[0],
+            object_pairs_hook=_opacity_no_duplicate_keys,
+            parse_constant=_opacity_no_constants)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(
+            f"malformed store: payload is not valid JSON "
+            f"({type(exc).__name__}; offending text withheld "
+            f"so private text never reaches the terminal)"
+            ) from None
+    validate_raw_payload(
+        payload,
+        availability_path=ARCHIVE / "availability.json",
+        tracked_files=tracked_files,
+        gitignore_text=gitignore_text,
+        drift_path=PERSONALITY_DRIFT)
+    # Narrow conversion, load + snapshot only (agency pattern):
+    # a payload section outside opacity's validation corrupted
+    # to the wrong type can still make the engine loader raise
+    # AttributeError/TypeError/KeyError inside _subject(); that
+    # is malformed input and surfaces as ValueError, zero
+    # stdout. Unrelated failures propagate unmasked. The loader
+    # message is withheld (it can quote payload text) with no
+    # chained traceback carrying it.
+    try:
+        subject = _subject()
+        state = subject.inspect()
+    except (AttributeError, TypeError, KeyError) as exc:
+        raise ValueError(
+            f"malformed store: payload failed to load "
+            f"({type(exc).__name__}; offending values "
+            f"withheld)") from None
+    from .consolidate import ConsolidationError
+    try:
+        view_size = len(subject.workspace.view().experiences)
+    except ConsolidationError:
+        # Availability validated above; a failure here means it
+        # changed under us. Still ValueError, zero stdout, and
+        # the journal text stays withheld.
+        raise ValueError(
+            f"malformed availability journal at "
+            f"{ARCHIVE / 'availability.json'}: view rebuild "
+            f"failed (offending values withheld)") from None
+    rep = opacity_report(
+        state,
+        availability_path=ARCHIVE / "availability.json",
+        view_size=view_size,
+        tracked_files=tracked_files,
+        gitignore_text=gitignore_text,
+        drift_path=PERSONALITY_DRIFT)
+    print(format_opacity_report(rep), end="")
+    return 0
+
+
 def cmd_conflicts(args):
     """Contradiction-flag report (Domain 24): every flag in the
     proposals journal, one line each, for waker adjudication.
@@ -5435,6 +5609,9 @@ def main(argv=None):
 
     p = sub.add_parser("vulnerability", help="vulnerability audit: stake channels (habit bypass losses/implied recoveries, commitments broken vs open, memory availability, expectation adverse outcomes) each mechanically classified operative-loss/at-risk-untested/ledger-only/never-fired/absent, summary not a vulnerability score + explicit gaps (read-only)")
     p.set_defaults(func=cmd_vulnerability)
+
+    p = sub.add_parser("opacity", help="opacity audit: view boundary (view shows N of M, unavailable by cause), backup boundary (private paths private-ignored/private-tracked-violation/private-unignored, tracked-runtime exceptions named, unlisted root json counted not named, unavailable-no-git named), conceal never-fired/fired/absent-no-sidecar, summary not an opacity score + explicit gaps (read-only)")
+    p.set_defaults(func=cmd_opacity)
 
     p = sub.add_parser("conflicts", help="contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)")
     p.add_argument("--all", action="store_true",

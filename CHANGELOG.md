@@ -11,6 +11,85 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-30 — opacity audit (`mind opacity`, Domain 32)
+
+New instrument (`calibos_mind/opacity.py`, wiring in `cli.py`,
+`tests/test_opacity.py`; spec at
+`~/workspace/goals/calibos-autonomous-mind-operation/hidden_files/opacity-spec-2026-12-30.md`):
+`mind access` already measures the view boundary, but nothing
+measured whether the backup/privacy boundary still holds — a new
+sidecar added without a `.gitignore` entry would be staged by the
+daily backup's `git add -A` and pushed silently, the class of the
+2026-11-24 `.tmp` shadow incident. `mind opacity` is that guard,
+read-only, no sidecar of its own, engine and cartridge untouched.
+Three channels, each mechanically classified, summary counts by
+class, explicitly not an opacity score: (1) view boundary,
+reusing `access.access_report`'s numbers (view shows N of M,
+unavailable by cause), genuinely-unavailable when unavailable > 0
+or view < total, fully-shown only when view == total and
+unavailable == 0, fresh/empty store defined and named; (2) backup
+boundary over the tracked-file list (`git ls-files` in the repo
+root) and `.gitignore` text — every path in the fixed private
+inventory (mind.db and its `mind.db-*` SQLite shadows, inbox/,
+dreams/, proposals/, archive/, the local-only sidecars
+including deferrals.json, affect-alignment.jsonl (+.lock),
+ablation_salt/log, home_sim/state/, any `*.tmp`) classified
+private-ignored / private-tracked-violation (the guard firing) /
+private-unignored (latent leak), tracked runtime exceptions
+(goals.json, mood.json, personality-drift.json, wake_liveness.json,
+journal-stash/, journal-snapshots/) named with counts, any other
+tracked root-level json/jsonl counted as tracked-runtime-unlisted
+with the filename never rendered, and unavailable-no-git named
+when git is unavailable, never a clean claim; (3) conceal channel
+from the personality-drift lifetime, CONCEAL classified
+never-fired / fired / absent-no-sidecar. Gap lines always print:
+no disclosure ledger, controlled reveal/withhold calibration not
+run, thinker over-access unmeasured, report-calibration-to-access
+unmeasured; no opacity, privacy, or consciousness claim is made,
+and theatrical secrecy is neither installed nor rewarded.
+Fail-loud discipline as in friction/vulnerability: raw payload
+and every file/git input pre-validated (mode=ro) before subject
+construction, malformed inputs (missing workspace/records,
+wrong-typed tracked list/gitignore/drift sections, bool/non-finite
+counts, duplicate JSON keys) raise ValueError with zero stdout,
+private text and unknown filenames never rendered including in
+errors, absent named never a measured zero, byte-identical
+read-only, dream isolation (only view numbers may move),
+deterministic. Assess after 2027-01-13; check-back 2027-01-06:
+run `mind opacity` at a wake and fix any
+violation/unignored/unlisted that day, do not just log it.
+Amended same day after critic round 1 (FAIL, 9 hostile tests,
+`tests/adversarial/test_critic_opacity_r1.py`): the inventory
+gained `mind.db-*` (SQLite -wal/-shm/-journal shadows hold DB
+pages) and `deferrals.json` — the local-only deferral sidecar
+carrying prompt text was in neither inventory nor `.gitignore`,
+so the first defer would have been staged by the daily
+backup's `git add -A` while the guard reported clean; its
+`.gitignore` entry ships with this change, since fixing the
+boundary is the point. A tracked file at a private directory
+entry's own path (a file literally named `inbox`) is a
+violation. Pattern coverage is now git-faithful and
+order-aware instead of canary-based: last match wins (a
+negation before the positive still leaves the path ignored),
+dir-only patterns do not cover files, leading whitespace is
+literal, `**/` covers the root, `inbox/*` covers the inbox
+contents, class coverage (`*.tmp`, `mind.db-*`) is syntactic
+so `shadow-*.tmp` does not claim the `*.tmp` class, and a
+single-shadow negation (`*.tmp` + `!stakes.json.tmp`) breaks
+class coverage unless a later positive re-covers it. Critic
+round 2 (FAIL, 5 hostile tests,
+`tests/adversarial/test_critic_opacity_r2.py`) tightened the
+same translator further: POSIX character classes
+(`[[:alpha:]]takes.json`, negated forms included) now translate
+with git wildmatch semantics in both directions instead of as a
+literal character set; a malformed class (`[z-a]...`) raises a
+sanitized ValueError with the pattern withheld, never an
+`re.error` quoting it; `/**` covers the `*.tmp` and `mind.db-*`
+class rows as it already covered plain and directory rows; and
+a tracked class member (e.g. `mind.db-wal.json`) counted as a
+violation is no longer also counted as tracked-runtime-unlisted
+— one tracked file, one class.
+
 ## 2026-12-29 — affect-alignment ledger (Jay-approved build + baseline)
 
 New instrument (`calibos_mind/affect_alignment.py`, wiring in
