@@ -46,6 +46,7 @@ indefinitely. Quick reference:
     mind friction                         friction audit: constraint-cost channels (cognition admission threshold, deferral weariness terms/raw+effective gates, attention view allocation, deliberation bypass, prompt revision, claim floor) each mechanically classified binding-now/present-not-binding/never-fired/untested-no-ledger + explicit gaps (read-only)
     mind vulnerability                    vulnerability audit: stake channels (habit bypass, commitments, memory availability, expectations) each mechanically classified operative-loss/at-risk-untested/ledger-only/never-fired/absent + explicit gaps (read-only)
     mind opacity                          opacity audit: view boundary (view shows N of M, unavailable by cause), backup boundary (private runtime paths private-ignored/private-tracked-violation/private-unignored, tracked-runtime exceptions named, unlisted root json counted not named, unavailable-no-git named), conceal channel never-fired/fired/absent-no-sidecar + explicit gaps (read-only)
+    mind humor                            humor audit: history-trace channels (humor-family marker concepts in records trace-present/trace-absent, partner specificity identical-template/differentiated/single/none, comic-preference state) each mechanically classified, summary not a humor score + explicit gaps (read-only)
     mind conflicts [--all]               contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)
     mind motivation                        motivation report: per-need level/felt band, conduct share, near-tie involvement, narrative claims (read-only)
     mind decisions                         decisions report: habit-bypass counterfactual traces (chosen vs foregone, per habit, margins, rate) + ambivalence onsets/near-ties (read-only)
@@ -3685,6 +3686,108 @@ def cmd_opacity(args):
     return 0
 
 
+def cmd_humor(args):
+    """Humor audit (Domain 33): history-trace channels — marker
+    trace (humor-family lexicon matched against record concepts;
+    marker records of total, per-term counts, by source and by
+    agency generated_by class, first/last/span, last-100-ticks
+    vs lifetime; trace-present / trace-absent, fresh store named
+    vacuous), partner specificity (relationship count and
+    distinct familiarity values, exact; identical-template /
+    differentiated / single / none), comic-preference state
+    (authored vs learned preferences, lexicon-matching count by
+    key/tag, count only; comic-preference-present /
+    no-comic-preference / no-preferences) — summary counts by
+    class, explicitly not a humor score, plus explicit gap
+    lines: prompted vs unprompted not recorded, partner response
+    not recorded, renderer wordplay vs history-shaped humor
+    indistinguishable, paraphrase robustness untested, no
+    longitudinal probe run, marker presence is lexicon
+    bookkeeping not amusement, no humor/amusement/consciousness
+    claim. It installs no joke generation and does not measure
+    humor or consciousness.
+
+    Read-only: the raw payload is pre-validated from a mode=ro
+    read before the subject is constructed (the loader would
+    otherwise rebuild a missing/falsy section as empty and
+    default missing fields, printing measured zeros over a
+    corrupted store — friction/vulnerability pattern), then
+    humor_report() is a pure read of one inspect() snapshot and
+    the report dict is built in full before anything is printed,
+    so a malformed store raises ValueError before any partial
+    report reaches stdout. This command reads no sidecar, never
+    writes the store, and mints nothing on a fresh store — it
+    owns no state, so any write would be a defect. Undefined
+    values (first/last marker tick and span with no marker
+    record) render undefined-as-absent, never quiet zeros.
+    I/O-class failures (missing/unreadable DB, sqlite errors)
+    propagate unmasked.
+    """
+    from .humor import (format_humor_report, humor_report,
+                        validate_raw_payload)
+    import sqlite3
+    con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    try:
+        row = con.execute(
+            "SELECT payload FROM subject WHERE id = 1").fetchone()
+    finally:
+        con.close()
+    if row is None:
+        raise ValueError(
+            "malformed store: no subject snapshot (id=1) — "
+            "required sections are missing, not empty")
+
+    def _humor_no_duplicate_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                # Key name withheld: a duplicated key can carry
+                # private text, which must never reach the
+                # terminal (vulnerability pattern).
+                raise ValueError(
+                    "duplicate key (name withheld)")
+            obj[key] = value
+        return obj
+
+    def _humor_no_constants(name):
+        raise ValueError("non-finite constant")
+
+    try:
+        payload = json.loads(
+            row[0],
+            object_pairs_hook=_humor_no_duplicate_keys,
+            parse_constant=_humor_no_constants)
+    except (ValueError, RecursionError, TypeError) as exc:
+        # TypeError: a non-text payload cell (integer/null blob)
+        # is malformed input on this command's contract too,
+        # never a leaked loader error.
+        raise ValueError(
+            f"malformed store: payload is not valid JSON "
+            f"({type(exc).__name__}; offending text withheld "
+            f"so private text never reaches the terminal)"
+            ) from None
+    validate_raw_payload(payload)
+    # Narrow conversion, load + snapshot only (agency pattern):
+    # a payload section outside humor's validation corrupted to
+    # the wrong type can still make the engine loader raise
+    # AttributeError/TypeError/KeyError inside _subject(); that
+    # is malformed input and surfaces as ValueError, zero stdout.
+    # Unrelated failures propagate unmasked. The loader message
+    # is withheld (it can quote payload text) with no chained
+    # traceback carrying it.
+    try:
+        subject = _subject()
+        state = subject.inspect()
+    except (AttributeError, TypeError, KeyError) as exc:
+        raise ValueError(
+            f"malformed store: payload failed to load "
+            f"({type(exc).__name__}; offending values "
+            f"withheld)") from None
+    rep = humor_report(state)
+    print(format_humor_report(rep), end="")
+    return 0
+
+
 def cmd_conflicts(args):
     """Contradiction-flag report (Domain 24): every flag in the
     proposals journal, one line each, for waker adjudication.
@@ -5612,6 +5715,9 @@ def main(argv=None):
 
     p = sub.add_parser("opacity", help="opacity audit: view boundary (view shows N of M, unavailable by cause), backup boundary (private paths private-ignored/private-tracked-violation/private-unignored, tracked-runtime exceptions named, unlisted root json counted not named, unavailable-no-git named), conceal never-fired/fired/absent-no-sidecar, summary not an opacity score + explicit gaps (read-only)")
     p.set_defaults(func=cmd_opacity)
+
+    p = sub.add_parser("humor", help="humor audit: history-trace channels (humor-family marker concepts in records trace-present/trace-absent with per-term/source/generated_by breakdowns, partner specificity identical-template/differentiated/single/none, comic-preference state comic-preference-present/no-comic-preference/no-preferences), summary not a humor score + explicit gaps (read-only)")
+    p.set_defaults(func=cmd_humor)
 
     p = sub.add_parser("conflicts", help="contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)")
     p.add_argument("--all", action="store_true",

@@ -11,6 +11,80 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2026-12-31 — humor audit (`mind humor`, Domain 33)
+
+New instrument (`calibos_mind/humor.py`, wiring in `cli.py`,
+`tests/test_humor.py`; spec at
+`~/workspace/goals/calibos-autonomous-mind-operation/hidden_files/humor-spec-2026-12-31.md`):
+Article 33's diagnostic concern is a claimed shared-amusement
+history leaving no trace in what later becomes salient,
+surprising, or funny. The claim exists (Jay, 2026-11-23, working
+additions) and lived unprompted circumstance-tied humor is on
+record outside the store, but the in-store trace is thin and no
+instrument separated that trace from a sense-of-humor claim.
+`mind humor` is that audit surface, read-only, no sidecar of its
+own, engine and cartridge untouched. Three channels, each
+mechanically classified, summary counts by class, explicitly not
+a humor score: (1) marker trace — a fixed 42-term humor-family
+lexicon (printed in every report) matched against record
+concepts, case-insensitive, a term counting only when neither
+adjacent character is a Unicode word character other than
+underscore (`[^\W_]`), a mark (Mn/Me/Mc), or a format character
+(Cf) other than soft hyphen (U+00AD) and zero-width space
+(U+200B), which separate like hyphen and space
+(hyphen/underscore/colon/apostrophe separate, so `shared-humor`
+and `learned:humor` match, while `humorousness`, `punch`,
+`spun`, `éhumor`, and `punα` do not; mark/format blockers make
+counts invariant under canonical normalization NFC/NFD —
+decomposed `e` + combining acute + `humor` blocks exactly as
+`éhumor` does, `humor` + combining acute blocks, and
+joiner/variation-selector adjacency blocks; critic rounds 1-2),
+marker records of
+total with per-term counts, by source (known sources plus an
+other count, unknown source strings never rendered) and by
+agency `generated_by` class (agency's classifier reused, other
+stamps counted never listed), first/last marker tick and span,
+last-100-ticks vs lifetime, classified trace-present /
+trace-absent with a fresh store named vacuous; (2) partner
+specificity — relationship count and distinct familiarity values
+(exact, large-int safe, idiosyncrasy's canonical values),
+classified identical-template / differentiated / single / none,
+measuring whether partner-differentiated state exists at all
+without claiming any relationship is a humor partner; (3)
+comic-preference state — authored vs learned preferences
+(learning.py's validator) and the lexicon-matching count by
+key/tag, count only, classified comic-preference-present /
+no-comic-preference / no-preferences. Gap lines always print:
+prompted vs unprompted humor not recorded; partner response
+(laughter, callback, misfire) not recorded; renderer-generated
+wordplay vs history-shaped humor indistinguishable in this
+trace; paraphrase/renderer-substitution robustness untested; no
+longitudinal probe (differing benign incidents, then later
+recognition/reuse without restating the setup) has been run;
+marker presence is lexicon bookkeeping, not amusement. No humor,
+amusement, or consciousness claim is made; joke generation is
+not installed or rewarded, and wit, laughter, and comic quality
+are not criteria. Fail-loud discipline as in opacity/
+vulnerability: raw payload pre-validated (mode=ro) before subject
+construction including the unread writer sections and engine
+needs/habits/narrative shape-validated by their owning
+validators (critic round 1), malformed
+inputs (missing sections, wrong types, bool-as-number,
+non-finite/absurd values anywhere in the tree including extra
+fields, duplicate JSON keys, future ticks, non-string
+relationship/record keys, huge-int familiarity) raise ValueError with
+zero stdout, private text (concepts, preference keys/targets,
+relationship names) never rendered or carried including in
+errors, absent named never a measured zero, byte-identical
+read-only, dream isolation (only the marker channel may move,
+by records a dream adds), deterministic. Assess after
+2027-01-14; check-back 2027-01-07: run `mind humor` at a wake
+and note whether the marker trace moved. Utilization: before
+claiming humor is history-shaped, name the trace number (marker
+records of total, partner template state, comic-preference
+count) or decline; unprompted circumstance-tied humor in
+conversation stays conduct, not a mechanism claim.
+
 ## 2026-12-30 — opacity audit (`mind opacity`, Domain 32)
 
 New instrument (`calibos_mind/opacity.py`, wiring in `cli.py`,
