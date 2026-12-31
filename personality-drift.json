@@ -1,45 +1,13 @@
 {
  "lifetime": {
-  "approach": 433,
+  "approach": 438,
   "explore": 46,
   "observe": 38,
-  "rest": 62,
-  "seek_contact": 229,
+  "rest": 63,
+  "seek_contact": 231,
   "self_soothe": 35
  },
  "window": [
-  [
-   1772,
-   "approach"
-  ],
-  [
-   1773,
-   "observe"
-  ],
-  [
-   1774,
-   "approach"
-  ],
-  [
-   1775,
-   "seek_contact"
-  ],
-  [
-   1776,
-   "seek_contact"
-  ],
-  [
-   1777,
-   "explore"
-  ],
-  [
-   1778,
-   "self_soothe"
-  ],
-  [
-   1779,
-   "approach"
-  ],
   [
    1780,
    "seek_contact"
@@ -406,6 +374,38 @@
   ],
   [
    1871,
+   "approach"
+  ],
+  [
+   1872,
+   "approach"
+  ],
+  [
+   1873,
+   "seek_contact"
+  ],
+  [
+   1874,
+   "approach"
+  ],
+  [
+   1875,
+   "approach"
+  ],
+  [
+   1876,
+   "approach"
+  ],
+  [
+   1877,
+   "seek_contact"
+  ],
+  [
+   1878,
+   "rest"
+  ],
+  [
+   1879,
    "approach"
   ]
  ]
