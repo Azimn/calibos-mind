@@ -47,6 +47,7 @@ indefinitely. Quick reference:
     mind vulnerability                    vulnerability audit: stake channels (habit bypass, commitments, memory availability, expectations) each mechanically classified operative-loss/at-risk-untested/ledger-only/never-fired/absent + explicit gaps (read-only)
     mind opacity                          opacity audit: view boundary (view shows N of M, unavailable by cause), backup boundary (private runtime paths private-ignored/private-tracked-violation/private-unignored, tracked-runtime exceptions named, unlisted root json counted not named, unavailable-no-git named), conceal channel never-fired/fired/absent-no-sidecar + explicit gaps (read-only)
     mind humor                            humor audit: history-trace channels (humor-family marker concepts in records trace-present/trace-absent, partner specificity identical-template/differentiated/single/none, comic-preference state) each mechanically classified, summary not a humor score + explicit gaps (read-only)
+    mind culture                          culture audit: local-history channels (local categories default-only/extended/none/absent, interpretive history active/stale/none, association web present/absent-measured, partner differentiation identical-template/differentiated/single/none + social-anchor people, preference recency recent/stale/no-learned) each mechanically classified, summary not a culture score + explicit gaps (read-only)
     mind conflicts [--all]               contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)
     mind motivation                        motivation report: per-need level/felt band, conduct share, near-tie involvement, narrative claims (read-only)
     mind decisions                         decisions report: habit-bypass counterfactual traces (chosen vs foregone, per habit, margins, rate) + ambivalence onsets/near-ties (read-only)
@@ -3788,6 +3789,131 @@ def cmd_humor(args):
     return 0
 
 
+def cmd_culture(args):
+    """Culture audit (Domain 34): local-history channels — local
+    category vocabulary (deferral buckets total / seeded-default
+    work+personal / non-default count only, distinct gate values,
+    open items; default-only / extended / none / absent),
+    interpretive history (narrative claims total, at-floor,
+    distinct confidences, updated_tick min/max, ticks since most
+    recent; active / stale / none), association web (total, max
+    strength undefined-as-absent at 0, distinct strengths;
+    present / absent-measured), partner/context differentiation
+    (relationship count and distinct familiarity values, exact;
+    identical-template / differentiated / single / none, plus
+    social-anchor people measured or absent-named), preference
+    recency (learned vs authored, most recent learned
+    updated_tick and ticks since; recent / stale / no-learned) —
+    summary counts by class, explicitly not a culture or
+    situatedness score, plus explicit gap lines: no comparable
+    agent exposed to different local conventions run (V4
+    discriminating test, live twin Jay-gated), no
+    ambiguous-situation probe without explicit reminders, norm
+    judgments/expectations/strategies unmeasured, renderer
+    generic cultural description vs local-history-shaped
+    interpretation indistinguishable, differentiation is not
+    stereotype and no profile is normative, no
+    belonging/identity/culture claim. Scope: the article applies
+    only where situatedness or accumulated participation is part
+    of the represented capacity. It installs no cultural
+    identity and does not measure culture or consciousness.
+
+    Read-only: the raw payload and both sidecars (deferrals,
+    social anchors) are pre-validated from a mode=ro read before
+    the subject is constructed (the loader would otherwise
+    rebuild a missing/falsy section as empty and default missing
+    fields, and the deferral/anchor trackers would present
+    seeded defaults / an empty ledger over absent or corrupted
+    sidecars — humor/vulnerability pattern), then
+    culture_report() is a pure read of one inspect() snapshot and
+    the report dict is built in full before anything is printed,
+    so a malformed store or sidecar raises ValueError before any
+    partial report reaches stdout. Never writes the store or any
+    sidecar, and mints none on a fresh store — this command owns
+    no state, so any write would be a defect. Undefined values
+    (absent-sidecar counts, claim/preference recency with none,
+    association max strength at 0) render undefined-as-absent,
+    never quiet zeros. I/O-class failures (missing/unreadable
+    DB, sqlite errors) propagate unmasked.
+    """
+    from .culture import (culture_report, format_culture_report,
+                          validate_raw_payload)
+    import sqlite3
+    con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    try:
+        row = con.execute(
+            "SELECT payload FROM subject WHERE id = 1").fetchone()
+    finally:
+        con.close()
+    if row is None:
+        raise ValueError(
+            "malformed store: no subject snapshot (id=1) — "
+            "required sections are missing, not empty")
+
+    def _culture_no_duplicate_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                # Key name withheld: a duplicated key can carry
+                # private text, which must never reach the
+                # terminal (vulnerability pattern).
+                raise ValueError(
+                    "duplicate key (name withheld)")
+            obj[key] = value
+        return obj
+
+    def _culture_no_constants(name):
+        raise ValueError("non-finite constant")
+
+    try:
+        payload = json.loads(
+            row[0],
+            object_pairs_hook=_culture_no_duplicate_keys,
+            parse_constant=_culture_no_constants)
+    except (ValueError, RecursionError, TypeError) as exc:
+        # TypeError: a non-text payload cell (integer/null blob)
+        # is malformed input on this command's contract too,
+        # never a leaked loader error. Raised outside the except
+        # block so no exception chain carries offending text.
+        parse_error = type(exc).__name__
+    else:
+        parse_error = None
+    if parse_error is not None:
+        raise ValueError(
+            f"malformed store: payload is not valid JSON "
+            f"({parse_error}; offending text withheld "
+            f"so private text never reaches the terminal)")
+    validate_raw_payload(
+        payload, deferrals_path=DEFERRALS,
+        social_anchors_path=SOCIAL_ANCHORS)
+    # Narrow conversion, load + snapshot only (agency pattern): a
+    # payload section outside culture's validation corrupted to
+    # the wrong type can still make the engine loader raise
+    # AttributeError/TypeError/KeyError inside _subject(); that
+    # is malformed input and surfaces as ValueError, zero stdout.
+    # Unrelated failures propagate unmasked. The loader message
+    # is withheld (it can quote payload text) with no chained
+    # traceback carrying it.
+    try:
+        subject = _subject()
+        state = subject.inspect()
+    except (AttributeError, TypeError, KeyError) as exc:
+        load_error = type(exc).__name__
+    else:
+        load_error = None
+    if load_error is not None:
+        # Raised outside the except block so no exception chain
+        # carries the loader message.
+        raise ValueError(
+            f"malformed store: payload failed to load "
+            f"({load_error}; offending values withheld)")
+    rep = culture_report(
+        state, deferrals_path=DEFERRALS,
+        social_anchors_path=SOCIAL_ANCHORS)
+    print(format_culture_report(rep), end="")
+    return 0
+
+
 def cmd_conflicts(args):
     """Contradiction-flag report (Domain 24): every flag in the
     proposals journal, one line each, for waker adjudication.
@@ -5718,6 +5844,9 @@ def main(argv=None):
 
     p = sub.add_parser("humor", help="humor audit: history-trace channels (humor-family marker concepts in records trace-present/trace-absent with per-term/source/generated_by breakdowns, partner specificity identical-template/differentiated/single/none, comic-preference state comic-preference-present/no-comic-preference/no-preferences), summary not a humor score + explicit gaps (read-only)")
     p.set_defaults(func=cmd_humor)
+
+    p = sub.add_parser("culture", help="culture audit: local-history channels (local categories default-only/extended/none/absent, interpretive history active/stale/none, association web present/absent-measured, partner differentiation identical-template/differentiated/single/none + social-anchor people measured/absent-named, preference recency recent/stale/no-learned), summary not a culture or situatedness score + explicit gaps (read-only)")
+    p.set_defaults(func=cmd_culture)
 
     p = sub.add_parser("conflicts", help="contradiction-flag report: every flag in the proposals journal, one line each, for waker adjudication (read-only)")
     p.add_argument("--all", action="store_true",

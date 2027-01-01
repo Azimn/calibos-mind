@@ -11,6 +11,75 @@ and values memories.
 Rule: every code, config, or cartridge change gets an entry here, dated,
 before it ships. The git history is the backup; this file is the story.
 
+## 2027-01-01 — culture audit (`mind culture`, Domain 34)
+
+New instrument (`calibos_mind/culture.py`, wiring in `cli.py`,
+`tests/test_culture.py`; spec at
+`~/workspace/goals/calibos-autonomous-mind-operation/hidden_files/culture-spec-2027-01-01.md`):
+Article 34's diagnostic concern is claimed accumulated
+participation leaving no trace in later interpretation. The weaker
+in-vivo claim (local history shapes salience) is supported, but the
+V4 discriminating test — a comparable agent exposed to different
+local conventions — has not been run and a live twin is Jay-gated.
+`mind culture` is the audit surface, read-only, no sidecar of its
+own, engine and cartridge untouched. Five channels, each
+mechanically classified, summary counts by class, explicitly not a
+culture or situatedness score: (1) local category vocabulary —
+deferral buckets total / seeded-default (work/personal) /
+non-default (count only, names beyond the defaults never shown),
+distinct gate values, open items, classified default-only /
+extended / none / absent (absent sidecar named, counts
+undefined-as-absent, never the tracker's seeded defaults presented
+as measured); (2) interpretive history — narrative claims total,
+at-floor, distinct confidences, updated_tick min/max and ticks
+since most recent, classified active (ticks-since <= 100) / stale /
+none; (3) association web — total, max strength (undefined-as-
+absent at 0), distinct strengths, classified present /
+absent-measured; (4) partner/context differentiation —
+relationship count and distinct familiarity values (exact,
+large-int safe), classified identical-template / differentiated /
+single / none, plus social-anchor people measured or absent-named;
+(5) preference recency — learned vs authored, most recent learned
+updated_tick and ticks since, classified recent (<= 100) / stale /
+no-learned. Scope line always prints: the article applies only
+where situatedness or accumulated participation is part of the
+represented capacity. Gap lines always print: no comparable agent
+exposed to different local conventions run (V4 discriminating
+test, live twin Jay-gated); no ambiguous-situation probe without
+explicit reminders; norm judgments/expectations/strategies
+unmeasured; renderer generic cultural description vs
+local-history-shaped interpretation indistinguishable in these
+counts; differentiation is not stereotype and no profile is
+normative; no belonging/identity/culture claim is made and no
+cultural identity is installed. Fail-loud discipline as in
+humor/opacity/vulnerability: raw payload and both sidecars
+pre-validated (mode=ro) before subject construction including the
+unread writer sections and engine needs/habits shape-validated by
+their owning validators, sidecars validated raw before the
+deferral/anchor trackers that silently default absent/corrupt
+files (prospection exact-shape reader; strict anchors parse with
+exact top-level sections, anchor records held to the owning
+validator's legacy-tolerant shape), malformed inputs (missing
+sections, wrong types, bool-as-number, non-finite/absurd values
+anywhere in the tree including extra fields, duplicate JSON keys,
+future ticks, non-string keys anywhere in the store tree,
+cyclic (self-referential) structures anywhere in the store
+tree (rejected, never hung on; shared-but-acyclic subtrees
+accepted), unstripped bucket names) raise
+ValueError with zero stdout, private text (non-default bucket
+names, claim/preference text, association endpoints, relationship
+and anchor names) never rendered or carried including in errors
+(sanitized errors carry no exception chain), absent named never a
+measured zero, byte-identical read-only, dream isolation (whole
+report byte-identical across a dream tick), deterministic. Assess
+after 2027-01-15; check-back 2027-01-08: run `mind culture` at a
+wake and note whether any channel moved. Utilization: before
+claiming interpretation is culturally situated, name the trace
+numbers (bucket default-only/extended, partner template state,
+anchor people count, claim recency) or decline; local conventions
+in conversation (cairns, rituals, callbacks) stay conduct, not a
+mechanism claim.
+
 ## 2026-12-31 — humor audit (`mind humor`, Domain 33)
 
 New instrument (`calibos_mind/humor.py`, wiring in `cli.py`,
